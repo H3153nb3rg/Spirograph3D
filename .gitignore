@@ -1,0 +1,22 @@
+# Virtuelle Environments
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Ausgaben
+out/
+*.obj
+*.blend1
+
+# Editoren / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
