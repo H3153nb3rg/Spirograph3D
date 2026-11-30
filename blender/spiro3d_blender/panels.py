@@ -1,0 +1,190 @@
+"""Panels in der Seitenleiste des 3D-Viewports (Taste N, Reiter „Spiro3D“)."""
+
+
+import bpy
+
+
+class _Base:
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Spiro3D"
+
+
+class SPIRO3D_UL_circles(bpy.types.UIList):
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        row = layout.row(align=True)
+        row.label(text=f"{index + 1}", icon="MESH_CIRCLE")
+        row.prop(item, "radius", text="r", emboss=False)
+        row.prop(item, "freq", text="ω", emboss=False)
+
+
+class SPIRO3D_PT_main(_Base, bpy.types.Panel):
+    bl_label = "Spiro3D"
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        col = self.layout.column()
+        col.prop(s, "title")
+        col.prop(s, "seed")
+        row = col.row(align=True)
+        row.prop(s, "live_preview", toggle=True, icon="HIDE_OFF")
+        row.operator("spiro3d.refresh", text="", icon="FILE_REFRESH")
+        col.prop(s, "preview_points")
+        if s.last_error:
+            box = col.box()
+            box.alert = True
+            box.label(text=s.last_error, icon="ERROR")
+        row = col.row(align=True)
+        row.operator("spiro3d.load", icon="FILE_FOLDER")
+        row.operator("spiro3d.save", icon="FILE_TICK")
+        col.operator("spiro3d.example", icon="LOOP_BACK")
+
+
+class SPIRO3D_PT_geometry(_Base, bpy.types.Panel):
+    bl_label = "Geometrie"
+    bl_parent_id = "SPIRO3D_PT_main"
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        layout = self.layout
+        row = layout.row()
+        row.template_list("SPIRO3D_UL_circles", "", s, "circles", s, "active_circle", rows=3)
+        side = row.column(align=True)
+        side.operator("spiro3d.circle_add", text="", icon="ADD")
+        side.operator("spiro3d.circle_remove", text="", icon="REMOVE")
+        if 0 <= s.active_circle < len(s.circles):
+            c = s.circles[s.active_circle]
+            col = layout.column()
+            col.prop(c, "radius")
+            col.prop(c, "freq")
+            col.prop(c, "phase")
+            col.prop(c, "axis")
+            col.prop(c, "precession")
+        col = layout.column()
+        col.prop(s, "points")
+        col.prop(s, "curvature_weight")
+
+
+class SPIRO3D_PT_body(_Base, bpy.types.Panel):
+    bl_label = "Körper"
+    bl_parent_id = "SPIRO3D_PT_main"
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        col = self.layout.column()
+        col.prop(s, "profile")
+        col.prop(s, "radius")
+        if s.profile == "band":
+            col.prop(s, "band_aspect")
+        col.prop(s, "radius_mod")
+        if s.radius_mod != "constant":
+            col.prop(s, "radius_mod_amount")
+        col.prop(s, "segments")
+        col.prop(s, "frame")
+        if s.frame == "parallel":
+            col.prop(s, "twist")
+
+
+class SPIRO3D_PT_material(_Base, bpy.types.Panel):
+    bl_label = "Material"
+    bl_parent_id = "SPIRO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        col = self.layout.column()
+        col.prop(s, "color_mode")
+        col.prop(s, "color")
+        if s.color_mode == "gradient":
+            col.prop(s, "color_end")
+        col.prop(s, "roughness")
+        col.prop(s, "metallic")
+        col.prop(s, "transmission")
+
+
+class SPIRO3D_PT_lighting(_Base, bpy.types.Panel):
+    bl_label = "Licht"
+    bl_parent_id = "SPIRO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        col = self.layout.column()
+        col.label(text="Hauptlicht")
+        col.prop(s, "key_azimuth_deg")
+        col.prop(s, "key_elevation_deg")
+        col.prop(s, "key_size")
+        col.prop(s, "key_strength")
+        col.separator()
+        col.prop(s, "fill_strength")
+        col.prop(s, "ambient_strength")
+        col.prop(s, "shadow_catcher")
+
+
+class SPIRO3D_PT_camera(_Base, bpy.types.Panel):
+    bl_label = "Kamera und Hintergrund"
+    bl_parent_id = "SPIRO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        col = self.layout.column()
+        col.prop(s, "camera_type")
+        col.prop(s, "azimuth_deg")
+        col.prop(s, "elevation_deg")
+        col.prop(s, "roll_deg")
+        if s.camera_type == "perspective":
+            col.prop(s, "focal_length_mm")
+        col.prop(s, "margin")
+        col.separator()
+        col.prop(s, "background_mode")
+        if s.background_mode == "color":
+            col.prop(s, "background_color")
+
+
+class SPIRO3D_PT_output(_Base, bpy.types.Panel):
+    bl_label = "Ausgabe"
+    bl_parent_id = "SPIRO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        col = self.layout.column()
+        col.prop(s, "paper")
+        if s.paper == "custom":
+            col.prop(s, "width_mm")
+            col.prop(s, "height_mm")
+        col.prop(s, "orientation")
+        col.prop(s, "dpi")
+        r = context.scene.render
+        col.label(text=f"{r.resolution_x} × {r.resolution_y} px", icon="IMAGE_DATA")
+        col.prop(s, "file")
+        col.prop(s, "engine")
+        col.prop(s, "render_samples")
+        col.prop(s, "preview_percent")
+        col.prop(s, "preview_jpeg")
+        col.separator()
+        col.prop(s, "export_dir")
+        col.operator("spiro3d.export", icon="RENDER_STILL")
+
+
+CLASSES = (
+    SPIRO3D_UL_circles,
+    SPIRO3D_PT_main,
+    SPIRO3D_PT_geometry,
+    SPIRO3D_PT_body,
+    SPIRO3D_PT_material,
+    SPIRO3D_PT_lighting,
+    SPIRO3D_PT_camera,
+    SPIRO3D_PT_output,
+)
+
+
+def register() -> None:
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
+
+
+def unregister() -> None:
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)

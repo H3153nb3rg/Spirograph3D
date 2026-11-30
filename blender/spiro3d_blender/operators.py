@@ -1,0 +1,171 @@
+"""Operatoren: Buttons der Oberfläche."""
+
+
+from pathlib import Path
+
+import bpy
+from bpy.props import StringProperty
+from bpy_extras.io_utils import ExportHelper, ImportHelper
+
+from . import live
+from . import scene as spiro_scene
+from .convert import document_to_settings, settings_to_document
+from .core import spiro3d
+
+
+def example_document():
+    from .core import spiro3d as core
+
+    return core.SpiroDocument(
+        title="Rosette",
+        geometry=core.EpicycleParams(
+            circles=[
+                core.Circle(1.0, 1),
+                core.Circle(0.42, "-7/3", 0.3, (0.2, 0.0, 1.0)),
+                core.Circle(0.15, 19, 1.1, (1.0, 0.0, 0.3), precession="1/5"),
+            ]
+        ),
+    )
+
+
+def load_into_settings(context, doc) -> None:
+    with live.suspended():
+        document_to_settings(doc, context.scene.spiro3d)
+    live.refresh(context)
+
+
+class SPIRO3D_OT_example(bpy.types.Operator):
+    bl_idname = "spiro3d.example"
+    bl_label = "Beispiel laden"
+    bl_description = "Setzt alle Parameter auf die Beispiel-Rosette"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        load_into_settings(context, example_document())
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_refresh(bpy.types.Operator):
+    bl_idname = "spiro3d.refresh"
+    bl_label = "Vorschau aktualisieren"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        if not live.refresh(context, force=True):
+            self.report({"ERROR"}, context.scene.spiro3d.last_error)
+            return {"CANCELLED"}
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_circle_add(bpy.types.Operator):
+    bl_idname = "spiro3d.circle_add"
+    bl_label = "Kreis hinzufügen"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        with live.suspended():
+            item = s.circles.add()
+            item.radius, item.freq = 0.2, "5"
+            s.active_circle = len(s.circles) - 1
+        live.refresh(context)
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_circle_remove(bpy.types.Operator):
+    bl_idname = "spiro3d.circle_remove"
+    bl_label = "Kreis entfernen"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return len(context.scene.spiro3d.circles) > 1
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        s.circles.remove(s.active_circle)
+        s.active_circle = max(0, min(s.active_circle, len(s.circles) - 1))
+        live.refresh(context)
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_load(bpy.types.Operator, ImportHelper):
+    bl_idname = "spiro3d.load"
+    bl_label = "Parameter laden"
+    bl_description = "Lädt eine Parameterdatei (.json) oder die Parameter aus einem PNG"
+    bl_options = {"REGISTER", "UNDO"}
+
+    filter_glob: StringProperty(default="*.json;*.png", options={"HIDDEN"})
+
+    def execute(self, context):
+        try:
+            doc = spiro3d.load_document(self.filepath)
+        except (spiro3d.ParameterError, OSError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        load_into_settings(context, doc)
+        self.report({"INFO"}, f"Geladen: {Path(self.filepath).name}")
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_save(bpy.types.Operator, ExportHelper):
+    bl_idname = "spiro3d.save"
+    bl_label = "Parameter speichern"
+    bl_description = "Speichert alle Parameter als JSON (mit Zeitstempel und Programmstand)"
+
+    filename_ext = ".json"
+    filter_glob: StringProperty(default="*.json", options={"HIDDEN"})
+
+    def execute(self, context):
+        try:
+            doc = settings_to_document(context.scene.spiro3d)
+        except (spiro3d.ParameterError, ValueError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        spiro3d.save_document(spiro3d.stamp(doc), self.filepath)
+        self.report({"INFO"}, f"Gespeichert: {Path(self.filepath).name}")
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_export(bpy.types.Operator):
+    bl_idname = "spiro3d.export"
+    bl_label = "Druckbild rendern und speichern"
+    bl_description = (
+        "Rendert in voller Druckgröße und schreibt Bild, Parameterdatei und Vorschau. "
+        "Blender ist während des Renderns blockiert"
+    )
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        try:
+            doc = settings_to_document(s)
+        except (spiro3d.ParameterError, ValueError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        directory = Path(bpy.path.abspath(s.export_dir or "//spiro3d_export"))
+        paths = spiro_scene.export_document(doc, directory, context.scene)
+        # Danach wieder die leichte Vorschau zeigen.
+        live.refresh(context, force=True)
+        self.report({"INFO"}, f"Exportiert: {paths['image']}")
+        return {"FINISHED"}
+
+
+CLASSES = (
+    SPIRO3D_OT_example,
+    SPIRO3D_OT_refresh,
+    SPIRO3D_OT_circle_add,
+    SPIRO3D_OT_circle_remove,
+    SPIRO3D_OT_load,
+    SPIRO3D_OT_save,
+    SPIRO3D_OT_export,
+)
+
+
+def register() -> None:
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
+
+
+def unregister() -> None:
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)
