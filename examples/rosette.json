@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "spiro3d",
+    "version": "0.2.0",
+    "git_commit": "7f32f6c2eed616cd1897af14ff9dc659cb81c82c",
+    "git_dirty": true
+  },
+  "created": "2026-11-30T22:17:06+00:00",
+  "title": "Rosette",
+  "seed": 0,
+  "geometry": {
+    "mode": "epicycles",
+    "circles": [
+      {
+        "radius": 1.0,
+        "freq": 1,
+        "phase": 0.0,
+        "axis": [0.0, 0.0, 1.0],
+        "precession": 0
+      },
+      {
+        "radius": 0.42,
+        "freq": "-7/3",
+        "phase": 0.3,
+        "axis": [0.2, 0.0, 1.0],
+        "precession": 0
+      },
+      {
+        "radius": 0.15,
+        "freq": 19,
+        "phase": 1.1,
+        "axis": [1.0, 0.0, 0.3],
+        "precession": "1/5"
+      }
+    ]
+  },
+  "sampling": {
+    "points": 20000,
+    "curvature_weight": 1.0,
+    "oversample": 8
+  },
+  "body": {
+    "profile": "tube",
+    "radius": 0.012,
+    "radius_mod": "constant",
+    "radius_mod_amount": 0.5,
+    "band_aspect": 0.25,
+    "segments": 16,
+    "frame": "parallel",
+    "twist": 0
+  },
+  "material": {
+    "color": "#1d3b5a",
+    "color_mode": "solid",
+    "color_end": "#c8553d",
+    "roughness": 0.35,
+    "metallic": 0.0,
+    "transmission": 0.0
+  },
+  "lighting": {
+    "preset": "softbox_left",
+    "key_azimuth_deg": 135.0,
+    "key_elevation_deg": 40.0,
+    "key_size": 2.0,
+    "key_strength": 1.0,
+    "fill_strength": 0.3,
+    "ambient_strength": 0.2,
+    "shadow_catcher": true
+  },
+  "camera": {
+    "type": "orthographic",
+    "azimuth_deg": 15.0,
+    "elevation_deg": 30.0,
+    "roll_deg": 0.0,
+    "focal_length_mm": 85.0,
+    "margin": 0.08
+  },
+  "background": {
+    "mode": "color",
+    "color": "#ffffff"
+  },
+  "output": {
+    "paper": "A2",
+    "orientation": "portrait",
+    "width_mm": 420.0,
+    "height_mm": 594.0,
+    "dpi": 300,
+    "file": "tiff16",
+    "engine": "cycles",
+    "render_samples": 1024,
+    "preview_jpeg": true,
+    "pixels": [4961, 7016]
+  },
+  "animation": null
+}

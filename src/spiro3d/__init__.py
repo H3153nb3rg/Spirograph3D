@@ -2,7 +2,13 @@
 
 Der Kern hängt nur von numpy ab, damit er unverändert im Python von Blender läuft.
 
-Ablauf:
+Ablauf mit Parameterdatei:
+
+    doc = load_document("motiv.json")
+    geo = build_geometry(doc)          # Kurve, Rahmen, Netz
+    save_document(stamp(doc), "kopie.json")
+
+Ablauf von Hand:
 
     params = EpicycleParams(circles=[...])
     t = adaptive_parameters(params, 20000)       # Abtastung
@@ -11,6 +17,7 @@ Ablauf:
     mesh = tube_mesh(points, frames, radius=0.01) # Röhre
 """
 
+from ._version import __version__
 from .epicycles import (
     Circle,
     EpicycleParams,
@@ -22,22 +29,65 @@ from .epicycles import (
 from .export import write_obj
 from .frames import Frames, frenet_frames, parallel_transport_frames
 from .mesh import TubeMesh, tube_mesh
+from .params import (
+    SCHEMA_VERSION,
+    BackgroundParams,
+    BodyParams,
+    CameraParams,
+    LightingParams,
+    MaterialParams,
+    OutputParams,
+    ParameterError,
+    SamplingParams,
+    SpiroDocument,
+)
+from .pipeline import Geometry, build_geometry
 from .sampling import adaptive_parameters, uniform_parameters
-
-__version__ = "0.1.0"
+from .storage import (
+    embed_png_parameters,
+    export_basename,
+    export_paths,
+    from_json,
+    load_document,
+    read_png_parameters,
+    save_document,
+    stamp,
+    to_json,
+)
 
 __all__ = [
+    "SCHEMA_VERSION",
+    "BackgroundParams",
+    "BodyParams",
+    "CameraParams",
     "Circle",
     "EpicycleParams",
     "Frames",
+    "Geometry",
+    "LightingParams",
+    "MaterialParams",
+    "OutputParams",
+    "ParameterError",
+    "SamplingParams",
+    "SpiroDocument",
     "TubeMesh",
     "adaptive_parameters",
+    "build_geometry",
     "closing_period",
+    "embed_png_parameters",
     "epitrochoid",
     "evaluate",
+    "export_basename",
+    "export_paths",
+    "from_json",
     "frenet_frames",
     "hypotrochoid",
+    "load_document",
     "parallel_transport_frames",
+    "read_png_parameters",
+    "save_document",
+    "stamp",
+    "to_json",
     "tube_mesh",
     "uniform_parameters",
     "write_obj",

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spiro3d"
-version = "0.1.0"
+version = "0.2.0"
 description = "Geometrie-Kern für 3D-Spirographen (Epizykel-Ketten, Rahmen, Röhren-Netze)"
 readme = "README.md"
 # Blender 4.x bringt Python 3.11 mit; der Kern muss dort ohne Zusatzpakete laufen.
