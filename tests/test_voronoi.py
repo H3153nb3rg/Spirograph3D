@@ -98,6 +98,19 @@ def test_invalid_values_name_their_path(patch, message):
         v.VoronoiDocument.from_dict(data)
 
 
+def test_bevel_limited_by_thickness():
+    data = {"schema_version": 1, "stack": {"thickness_mm": 1.0, "bevel_mm": 0.6}}
+    with pytest.raises(v.ParameterError, match="stack.bevel_mm"):
+        v.VoronoiDocument.from_dict(data)
+
+
+def test_material_presets_are_valid():
+    for name, (roughness, metallic, subsurface) in v.MATERIAL_PRESETS.items():
+        v.LayerParams(material=name, roughness=roughness, metallic=metallic,
+                      subsurface=subsurface).validate()
+    assert set(v.MATERIAL_PRESETS) == set(v.LayerParams.MATERIALS)
+
+
 def test_spiro_file_is_rejected():
     import spiro3d
     from spiro3d.__main__ import example_document
@@ -209,6 +222,7 @@ def test_layers_stack_with_spacing():
 
 def test_shadow_offset():
     doc = small_doc()
+    doc.stack.spacing_mm = 4.0
     doc.lighting.key_elevation_deg = 45.0
     assert v.shadow_offset_mm(doc) == pytest.approx(5.0)
     doc.lighting.key_elevation_deg = 0.0

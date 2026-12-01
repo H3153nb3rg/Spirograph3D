@@ -21,8 +21,9 @@
     "segment_mm": 0.25
   },
   "stack": {
-    "spacing_mm": 4.0,
-    "thickness_mm": 1.0
+    "spacing_mm": 2.0,
+    "thickness_mm": 1.0,
+    "bevel_mm": 0.15
   },
   "layers": [
     {
@@ -127,7 +128,7 @@
   "lighting": {
     "preset": "softbox_left",
     "key_azimuth_deg": 135.0,
-    "key_elevation_deg": 35.0,
+    "key_elevation_deg": 45.0,
     "key_size": 0.3,
     "key_strength": 1.0,
     "fill_strength": 0.15,

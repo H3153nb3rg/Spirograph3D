@@ -1,5 +1,8 @@
 """Rendert eine Parameterdatei mit Blender ohne Oberfläche, z. B. auf dem Zweitrechner.
 
+Für Spiro3D- und Voronoi3D-Dateien; welcher Generator gilt, steht in der Datei
+(``generator.name``).
+
     blender -b -P scripts/render.py -- motiv.json --out export
     blender -b -P scripts/render.py -- motiv.json --out probe --percent 25 --samples 64
 
@@ -19,21 +22,38 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _import_addon():
+GENERATORS = {"spiro3d": "spiro3d_blender", "voronoi3d": "voronoi3d_blender"}
+
+
+def _import_addon(generator: str):
     """Add-on aus dem Repository, sonst die in Blender installierte Erweiterung."""
+    import importlib
+
     for path in (ROOT / "src", ROOT / "blender"):
         if path.is_dir() and str(path) not in sys.path:
             sys.path.insert(0, str(path))
+    package = GENERATORS[generator]
     try:
-        import spiro3d_blender  # noqa: F401
-        from spiro3d_blender import scene
-        from spiro3d_blender.core import spiro3d
+        importlib.import_module(package)
+        scene = importlib.import_module(f"{package}.scene")
+        core = getattr(importlib.import_module(f"{package}.core"), generator)
     except ImportError:
-        import importlib
+        base = f"bl_ext.user_default.{generator}"
+        scene = importlib.import_module(f"{base}.scene")
+        core = getattr(importlib.import_module(f"{base}.core"), generator)
+    return scene, core
 
-        scene = importlib.import_module("bl_ext.user_default.spiro3d.scene")
-        spiro3d = importlib.import_module("bl_ext.user_default.spiro3d.core").spiro3d
-    return scene, spiro3d
+
+def _load(path: Path):
+    """Dokument und Generatorname; probiert die Generatoren der Reihe nach."""
+    errors = []
+    for generator in GENERATORS:
+        scene, core = _import_addon(generator)
+        try:
+            return generator, scene, core.load_document(path)
+        except core.ParameterError as exc:
+            errors.append(f"{generator}: {exc}")
+    raise SystemExit("Keine passende Parameterdatei:\n  " + "\n  ".join(errors))
 
 
 def main(argv: list[str]) -> int:
@@ -43,20 +63,19 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--out", type=Path, default=Path("export"), help="Zielordner")
     parser.add_argument("--percent", type=int, default=100, help="Auflösung in Prozent (Probe)")
     parser.add_argument("--samples", type=int, help="Render-Samples überschreiben (Probe)")
-    parser.add_argument("--points", type=int, help="Kurvenpunkte überschreiben (Probe)")
+    parser.add_argument("--points", type=int, help="Kurvenpunkte überschreiben (Probe, nur Spiro3D)")
     parser.add_argument("--cpu", action="store_true", help="Grafikkarte nicht benutzen")
     args = parser.parse_args(argv)
 
     import bpy
 
-    scene, spiro3d = _import_addon()
-    doc = spiro3d.load_document(args.params)
+    generator, scene, doc = _load(args.params)
     # Leere Szene: Startdatei-Objekte (Würfel, Lampe, Kamera) würden sonst mitgerendert.
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj)
+    options = {"points": args.points} if generator == "spiro3d" else {}
     paths = scene.export_document(doc, args.out, bpy.context.scene, percentage=args.percent,
-                                  samples=args.samples, points=args.points,
-                                  use_gpu=not args.cpu)
+                                  samples=args.samples, use_gpu=not args.cpu, **options)
     for kind, path in paths.items():
         print(f"{kind}: {path}")
     return 0
