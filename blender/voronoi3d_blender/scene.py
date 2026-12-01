@@ -60,7 +60,8 @@ _cache: dict = {"key": None, "geo": None}
 def geometry_key(doc) -> str:
     """Alles, was die Form der Platten bestimmt (nicht Farbe, Material, Licht, Kamera)."""
     d = doc.to_dict()
-    shape = ("solid", "cells", "point_scale", "web_mm", "corner_radius_mm", "hole_share")
+    shape = ("solid", "cells", "point_scale", "web_mm", "corner_radius_mm", "hole_share",
+             "hole_choice", "shift_mm")
     return json.dumps({
         "seed": d["seed"],
         "points": d["points"],

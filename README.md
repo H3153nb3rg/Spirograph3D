@@ -251,6 +251,8 @@ python -m voronoi3d pdf out/ozean.json
 | `web_mm` | Stegbreite zwischen zwei Löchern |
 | `corner_radius_mm` | Abrundung der Löcher |
 | `hole_share` | Anteil der Zellen, die ein Loch werden; bei `base` wählt ein höherer Anteil dieselben Zellen und weitere |
+| `hole_choice` | bei `base`: `shared` (Standard) nimmt dieselben Zellen wie die anderen Ebenen, die Löcher liegen übereinander; `own` wählt die Löcher dieser Ebene unabhängig |
+| `shift_mm` | `[x, y]`, verschiebt das Zellmuster der Ebene (bei `base` und `own`); was über den Blattrand geht, kommt gegenüber wieder herein. Standard `[0, 0]` |
 | `color`, `material`, `roughness`, `metallic`, `subsurface` | Aussehen (Material-Presets: `paper`, `felt`, `matte_plastic`, `wood`, `metal`) |
 
 Der Schatten einer Kante fällt um (Abstand + Dicke) / tan(Lichthöhe) neben die Kante;

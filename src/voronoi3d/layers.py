@@ -8,8 +8,12 @@ kommen aus
 * ``own``: einer eigenen Verteilung dieser Ebene.
 
 Ob eine Zelle ein Loch wird, entscheidet ein fester Zufallswert je Zelle: ``hole_share``
-0.5 nimmt die Zellen mit Wert unter 0.5. Bei base-Ebenen ist das dieselbe Auswahl auf
-jeder Ebene, ein höherer Anteil nimmt nur Zellen hinzu.
+0.5 nimmt die Zellen mit Wert unter 0.5. Bei base-Ebenen mit ``hole_choice: shared`` ist
+das dieselbe Auswahl auf jeder Ebene, ein höherer Anteil nimmt nur Zellen hinzu; mit
+``hole_choice: own`` wählt die Ebene ihre Löcher unabhängig von den anderen.
+
+``shift_mm`` verschiebt das Zellmuster einer Ebene (base oder own). Punkte, die dabei über
+den Blattrand wandern, kommen am gegenüberliegenden Rand wieder herein.
 """
 
 from __future__ import annotations
@@ -41,13 +45,34 @@ class Sheet:
         return rectangle(0.0, 0.0, self.width_mm, self.height_mm)
 
 
+def _sites(region: np.ndarray, min_distance: float, kind: str, relax: int,
+           rng: np.random.Generator) -> np.ndarray:
+    sites = distribute(kind, region, min_distance, rng)
+    return lloyd(sites, region, relax) if len(sites) > 1 else sites
+
+
+def _cells_of_sites(sites: np.ndarray, region: np.ndarray) -> tuple[list, np.ndarray]:
+    """Zellen der Punkte und für jede Zelle der Index ihres Punktes."""
+    if len(sites) <= 1:
+        return [region], np.zeros(1, dtype=int)
+    cells, owner = [], []
+    for k, c in enumerate(voronoi_cells(sites, region)):
+        if len(c) >= 3:
+            cells.append(dedupe(c))
+            owner.append(k)
+    return cells, np.array(owner, dtype=int)
+
+
 def _cells_from_points(region: np.ndarray, min_distance: float, kind: str, relax: int,
                        rng: np.random.Generator) -> list[np.ndarray]:
-    sites = distribute(kind, region, min_distance, rng)
-    if len(sites) > 1:
-        sites = lloyd(sites, region, relax)
-        return [dedupe(c) for c in voronoi_cells(sites, region) if len(c) >= 3]
-    return [region]
+    return _cells_of_sites(_sites(region, min_distance, kind, relax, rng), region)[0]
+
+
+def shifted(sites: np.ndarray, shift: tuple[float, float], sheet: "Sheet") -> np.ndarray:
+    """Punkte um ``shift`` verschoben; was über einen Blattrand hinausgeht, kommt am
+    gegenüberliegenden Rand wieder herein. So bleibt das Blatt ganz bedeckt."""
+    size = np.array([sheet.width_mm, sheet.height_mm])
+    return np.mod(sites + np.asarray(shift, dtype=float), size)
 
 
 def _layer_rng(doc: VoronoiDocument, index: int) -> np.random.Generator:
@@ -63,18 +88,30 @@ def build_outlines(doc: VoronoiDocument) -> tuple[Sheet, list[LayerOutline]]:
     inner = (m, m, w - m, h - m)
 
     base_rng = np.random.default_rng(doc.seed)
-    base_cells = _cells_from_points(region, p.min_distance_mm, p.distribution, p.relax, base_rng)
+    base_sites = _sites(region, p.min_distance_mm, p.distribution, p.relax, base_rng)
+    base_cells, base_owner = _cells_of_sites(base_sites, region)
     base_u = base_rng.random(len(base_cells))
+    # Zufallswert je Punkt, damit eine verschobene Ebene dieselben Löcher wählen kann
+    site_u = np.ones(max(len(base_sites), 1))
+    site_u[base_owner] = base_u
+    shifted_base: dict = {(0.0, 0.0): (base_cells, base_u)}
 
     outlines: list[LayerOutline] = []
     for i, lp in enumerate(doc.layers):
+        shift = (float(lp.shift_mm[0]), float(lp.shift_mm[1]))
         if lp.cells == "base":
-            cells, u = base_cells, base_u
+            if shift not in shifted_base:
+                cells, owner = _cells_of_sites(shifted(base_sites, shift, sheet), region)
+                shifted_base[shift] = (cells, site_u[owner])
+            cells, u = shifted_base[shift]
+            if lp.hole_choice == "own":
+                u = _layer_rng(doc, i).random(len(cells))
         else:
             rng = _layer_rng(doc, i)
             dist = p.min_distance_mm * lp.point_scale
             if lp.cells == "own":
-                cells = _cells_from_points(region, dist, p.distribution, p.relax, rng)
+                sites = _sites(region, dist, p.distribution, p.relax, rng)
+                cells = _cells_of_sites(shifted(sites, shift, sheet), region)[0]
             else:  # split: Zellen der Ebene darunter feiner teilen
                 cells = []
                 for parent in outlines[-1].cells:

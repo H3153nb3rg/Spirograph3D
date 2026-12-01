@@ -23,6 +23,8 @@ def _layer_dict(item) -> dict:
         "web_mm": f32(item.web_mm),
         "corner_radius_mm": f32(item.corner_radius_mm),
         "hole_share": f32(item.hole_share),
+        "hole_choice": item.hole_choice,
+        "shift_mm": [f32(v) for v in item.shift_mm],
         "color": rgb_to_hex(item.color),
         "material": item.material,
         "roughness": f32(item.roughness),
@@ -102,6 +104,7 @@ def layer_to_item(lp, item) -> None:
     item.material = lp.material
     item.name, item.solid, item.cells, item.point_scale = lp.name, lp.solid, lp.cells, lp.point_scale
     item.web_mm, item.corner_radius_mm, item.hole_share = lp.web_mm, lp.corner_radius_mm, lp.hole_share
+    item.hole_choice, item.shift_mm = lp.hole_choice, lp.shift_mm
     item.color = hex_to_rgb(lp.color)
     item.roughness, item.metallic, item.subsurface = lp.roughness, lp.metallic, lp.subsurface
 

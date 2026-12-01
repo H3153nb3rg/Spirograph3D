@@ -102,6 +102,10 @@ class VORONOI3D_PT_layers(_Base, bpy.types.Panel):
             if item.cells != "base":
                 col.prop(item, "point_scale")
             col.prop(item, "hole_share")
+            if item.cells == "base":
+                col.prop(item, "hole_choice")
+            if item.cells != "split":
+                col.prop(item, "shift_mm")
             col.prop(item, "web_mm")
             col.prop(item, "corner_radius_mm")
         col.separator()
