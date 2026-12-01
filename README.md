@@ -1,13 +1,17 @@
 # Spirograph3D
 
 3D-Grafiken und Animationen aus einer Erweiterung der Spirographen-Logik in den Raum,
-gerendert mit Blender für großformatigen Druck (bis A2 bei 300 dpi).
+gerendert mit Blender für großformatigen Druck (bis A2 bei 360 dpi, passend zu den Epson-Druckereinstellungen).
 
 Das Konzept steht im Projekt-Dokument „Konzept: 3D-Spirograph“.
 
 ## Aufbau
 
 ```
+src/printcore/      gemeinsamer Kern aller Generatoren (nur Standardbibliothek)
+  params.py         Prüfhilfen und gemeinsame Abschnitte: Licht, Kamera, Hintergrund, Ausgabe
+  storage.py        JSON, Programmstand (stamp), Dateinamen (export_paths)
+  metadata.py       Parameter in PNG, TIFF, SVG, PDF einbetten und auslesen; dpi im TIFF
 src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender)
   epicycles.py      Modus D: Epizykel-Kette, Schließperiode, Hypo-/Epitrochoide
   rolling.py        Modus G: Rad auf Raumkurve (Torusknoten oder Epizykel-Führung)
@@ -16,11 +20,12 @@ src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender
   mesh.py           Röhre / flaches Band um die Kurve
   export.py         OBJ-Export zum Ansehen ohne Blender
   vector.py         Linie als SVG/PDF, projiziert wie die Kamera
-  params.py         Parameterformat: alle Werte eines Bildes, mit Prüfung
-  storage.py        JSON speichern/laden, Dateinamen, Parameter im PNG
+  params.py         Parameterformat: alle Werte eines Bildes, mit Prüfung (nutzt printcore)
+  storage.py        JSON speichern/laden, Parameter in PNG und TIFF (nutzt printcore)
   pipeline.py       Parameterdatei -> Kurve, Rahmen, Netz
   __main__.py       Kommandozeile (python -m spiro3d ...)
 blender/spiro3d_blender/  Blender-Add-on (Panel, Live-Vorschau, Szene, Export)
+blender/printcore_blender/ gemeinsame Blender-Teile: Licht, Boden, Welt, Kamera, Render
 scripts/            build_addon.py (Zip bauen), render.py (Rendern ohne Oberfläche)
 tests/              pytest (tests/blender nur mit bpy)
 examples/           Beispiel-Parameterdateien
@@ -92,8 +97,10 @@ Regeln:
   Werte werden mit Pfad gemeldet, z. B. `body.radius: muss größer als 0 sein`.
 - Dateien mit neuerer `schema_version` als das Programm werden abgelehnt.
 - Ein Export besteht aus `JJJJ-MM-TT_HHMM_titel.tif`, `….json` und `…_preview.jpg`
-  (`export_paths`). Bei PNG stehen die Parameter zusätzlich im Bild
-  (`embed_png_parameters`), `load_document("bild.png")` liest sie wieder aus.
+  (`export_paths`). Die Parameter stehen zusätzlich im Bild: bei PNG als iTXt-Block
+  (`embed_png_parameters`), bei TIFF im Tag ImageDescription (`embed_tiff_parameters`,
+  setzt dort auch die dpi, damit Druckprogramme das Papierformat erkennen).
+  `load_document("bild.png")` bzw. `load_document("bild.tif")` liest sie wieder aus.
   Genauso bei SVG und PDF: `load_document("linie.svg")` / `load_document("linie.pdf")`.
 
 ```python
@@ -221,7 +228,7 @@ Blender enthalten ist; im Blender-Python muss nichts installiert werden.
 **Bedienung**
 
 - *Spiro3D*: Titel, Seed, Live-Vorschau an/aus, Punkte der Vorschau, Laden/Speichern
-  (JSON, oder Parameter aus PNG, SVG oder PDF), Beispiel laden.
+  (JSON, oder Parameter aus PNG, TIFF, SVG oder PDF), Beispiel laden.
 - *Geometrie*: Liste der Kreise (Radius, Frequenz als Zahl oder Bruch, Phase, Achse,
   Präzession), Punkte für den Druck, Krümmungsgewicht.
 - *Körper*, *Material*, *Licht*, *Kamera und Hintergrund*, *Ausgabe*, *Vektor*: alle übrigen Werte
@@ -251,7 +258,8 @@ installierte Erweiterung. Cycles verwendet automatisch die Grafikkarte (OptiX/CU
 
 **Tests in Blender**
 
-`tests/blender` läuft nur, wenn das Modul `bpy` verfügbar ist (sonst übersprungen):
+`tests/blender` läuft nur, wenn das Modul `bpy` verfügbar ist (sonst übersprungen).
+Getestet mit `bpy` 5.3 unter Python 3.13:
 
 ```bash
 pip install bpy      # Blender als Python-Modul, braucht die passende Python-Version

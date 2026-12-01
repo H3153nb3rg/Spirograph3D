@@ -92,10 +92,10 @@ class SPIRO3D_OT_circle_remove(bpy.types.Operator):
 class SPIRO3D_OT_load(bpy.types.Operator, ImportHelper):
     bl_idname = "spiro3d.load"
     bl_label = "Parameter laden"
-    bl_description = "Lädt eine Parameterdatei (.json) oder die Parameter aus PNG, SVG oder PDF"
+    bl_description = "Lädt eine Parameterdatei (.json) oder die Parameter aus PNG, TIFF, SVG oder PDF"
     bl_options = {"REGISTER", "UNDO"}
 
-    filter_glob: StringProperty(default="*.json;*.png;*.svg;*.pdf", options={"HIDDEN"})
+    filter_glob: StringProperty(default="*.json;*.png;*.tif;*.tiff;*.svg;*.pdf", options={"HIDDEN"})
 
     def execute(self, context):
         try:

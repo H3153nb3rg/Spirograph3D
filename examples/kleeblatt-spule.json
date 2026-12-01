@@ -75,12 +75,12 @@
     "orientation": "portrait",
     "width_mm": 420.0,
     "height_mm": 594.0,
-    "dpi": 300,
+    "dpi": 360,
     "file": "tiff16",
     "engine": "cycles",
     "render_samples": 1024,
     "preview_jpeg": true,
-    "pixels": [4961, 7016]
+    "pixels": [5953, 8419]
   },
   "vector": {
     "points": 100000,

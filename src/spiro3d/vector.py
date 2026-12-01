@@ -18,15 +18,14 @@ PDF: Info-Eintrag ``/Spiro3D``); ``load_document`` liest sie wieder aus.
 from __future__ import annotations
 
 import math
-import re
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
-from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 import numpy as np
 
+from ._printcore import printcore
 from .params import ParameterError, SpiroDocument
 from .sampling import adaptive_parameters
 
@@ -272,11 +271,7 @@ def svg_text(doc: SpiroDocument, drawing: Drawing, params_json: str) -> str:
 
 
 def read_svg_parameters(path: str | Path) -> str | None:
-    root = ElementTree.parse(path).getroot()
-    for elem in root.iter(f"{{{SVG_NS}}}metadata"):
-        if elem.get("id") == "spiro3d":
-            return elem.text or ""
-    return None
+    return printcore.read_svg_text(path, "spiro3d")
 
 
 # --------------------------------------------------------------------------- PDF
@@ -330,14 +325,8 @@ def pdf_bytes(doc: SpiroDocument, drawing: Drawing, params_json: str) -> bytes:
     return bytes(out)
 
 
-_PDF_PARAMS = re.compile(rb"/Spiro3D\s*<([0-9A-Fa-f\s]*)>")
-
-
 def read_pdf_parameters(path: str | Path) -> str | None:
-    match = _PDF_PARAMS.search(Path(path).read_bytes())
-    if not match:
-        return None
-    return bytes.fromhex(match.group(1).decode("ascii")).decode("utf-8")
+    return printcore.read_pdf_text(path, "Spiro3D")
 
 
 # --------------------------------------------------------------------------- Schreiben
