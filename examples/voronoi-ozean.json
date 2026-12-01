@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "voronoi3d",
+    "version": "0.1.0",
+    "git_commit": "5424fbd56e4ba9c2edfb3e5c6b1d20516e0647c2",
+    "git_dirty": false
+  },
+  "created": "2026-12-01T19:03:04+00:00",
+  "title": "Ozean",
+  "seed": 4711,
+  "points": {
+    "distribution": "poisson",
+    "min_distance_mm": 14.0,
+    "relax": 2
+  },
+  "cells": {
+    "margin_mm": 10.0,
+    "edge_holes": "clip",
+    "min_hole_area_mm2": 20.0,
+    "segment_mm": 0.25
+  },
+  "stack": {
+    "spacing_mm": 4.0,
+    "thickness_mm": 1.0
+  },
+  "layers": [
+    {
+      "name": "Grund",
+      "solid": true,
+      "cells": "base",
+      "point_scale": 0.5,
+      "web_mm": 0.0,
+      "corner_radius_mm": 0.0,
+      "hole_share": 0.0,
+      "color": "#0b2545",
+      "material": "paper",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "subsurface": 0.05
+    },
+    {
+      "name": "Ebene 1",
+      "solid": false,
+      "cells": "base",
+      "point_scale": 0.5,
+      "web_mm": 9.0,
+      "corner_radius_mm": 3.0,
+      "hole_share": 0.8,
+      "color": "#13315c",
+      "material": "paper",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "subsurface": 0.05
+    },
+    {
+      "name": "Ebene 2",
+      "solid": false,
+      "cells": "base",
+      "point_scale": 0.5,
+      "web_mm": 7.8,
+      "corner_radius_mm": 3.0,
+      "hole_share": 0.8,
+      "color": "#1d4e89",
+      "material": "paper",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "subsurface": 0.05
+    },
+    {
+      "name": "Ebene 3",
+      "solid": false,
+      "cells": "base",
+      "point_scale": 0.5,
+      "web_mm": 6.6,
+      "corner_radius_mm": 3.0,
+      "hole_share": 0.8,
+      "color": "#3e7cb1",
+      "material": "paper",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "subsurface": 0.05
+    },
+    {
+      "name": "Ebene 4",
+      "solid": false,
+      "cells": "base",
+      "point_scale": 0.5,
+      "web_mm": 5.4,
+      "corner_radius_mm": 3.0,
+      "hole_share": 0.8,
+      "color": "#7aa5cf",
+      "material": "paper",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "subsurface": 0.05
+    },
+    {
+      "name": "Ebene 5",
+      "solid": false,
+      "cells": "base",
+      "point_scale": 0.5,
+      "web_mm": 4.2,
+      "corner_radius_mm": 3.0,
+      "hole_share": 0.8,
+      "color": "#b4cde6",
+      "material": "paper",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "subsurface": 0.05
+    },
+    {
+      "name": "Ebene 6",
+      "solid": false,
+      "cells": "base",
+      "point_scale": 0.5,
+      "web_mm": 3.0,
+      "corner_radius_mm": 3.0,
+      "hole_share": 0.8,
+      "color": "#eef4ed",
+      "material": "paper",
+      "roughness": 0.85,
+      "metallic": 0.0,
+      "subsurface": 0.05
+    }
+  ],
+  "lighting": {
+    "preset": "softbox_left",
+    "key_azimuth_deg": 135.0,
+    "key_elevation_deg": 35.0,
+    "key_size": 0.3,
+    "key_strength": 1.0,
+    "fill_strength": 0.15,
+    "ambient_strength": 0.15,
+    "shadow_catcher": false
+  },
+  "camera": {
+    "type": "orthographic",
+    "azimuth_deg": 0.0,
+    "elevation_deg": 90.0,
+    "roll_deg": 0.0,
+    "focal_length_mm": 85.0,
+    "margin": 0.0
+  },
+  "background": {
+    "mode": "color",
+    "color": "#ffffff"
+  },
+  "output": {
+    "paper": "A2",
+    "orientation": "portrait",
+    "width_mm": 420.0,
+    "height_mm": 594.0,
+    "dpi": 360,
+    "file": "tiff16",
+    "engine": "cycles",
+    "render_samples": 1024,
+    "preview_jpeg": true,
+    "pixels": [5953, 8419]
+  },
+  "vector": {
+    "style": "fill",
+    "stroke_mm": 0.1,
+    "one_file_per_layer": false
+  }
+}
