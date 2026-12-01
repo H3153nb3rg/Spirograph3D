@@ -14,6 +14,38 @@ def f32(value: float) -> float:
     return float(np.format_float_positional(np.float32(value), unique=True, trim="-"))
 
 
+def _circles(s) -> list:
+    return [
+        {
+            "radius": f32(c.radius),
+            "freq": c.freq.strip(),
+            "phase": f32(c.phase),
+            "axis": [f32(v) for v in c.axis],
+            "precession": c.precession.strip() or "0",
+        }
+        for c in s.circles
+    ]
+
+
+def _geometry_dict(s) -> dict:
+    if s.geometry_mode == "epicycles":
+        return {"mode": "epicycles", "circles": _circles(s)}
+    if s.guide_type == "torus_knot":
+        guide = {"type": "torus_knot", "p": s.knot_p, "q": s.knot_q,
+                 "major": f32(s.knot_major), "minor": f32(s.knot_minor)}
+    else:
+        guide = {"type": "epicycles", "circles": _circles(s)}
+    return {
+        "mode": "rolling",
+        "guide": guide,
+        "turns": s.turns.strip(),
+        "pen": f32(s.pen),
+        "phase": f32(s.wheel_phase),
+        "frame": s.wheel_frame,
+        "twist": s.wheel_twist,
+    }
+
+
 def settings_to_dict(s) -> dict:
     """Blender-Eigenschaften -> Dictionary im Dateiformat (ohne Zeitstempel/Programmstand)."""
     output = {
@@ -31,20 +63,8 @@ def settings_to_dict(s) -> dict:
         "schema_version": spiro3d.SCHEMA_VERSION,
         "title": s.title,
         "seed": s.seed,
-        "geometry": {
-            "mode": "epicycles",
-            "circles": [
-                {
-                    "radius": f32(c.radius),
-                    "freq": c.freq.strip(),
-                    "phase": f32(c.phase),
-                    "axis": [f32(v) for v in c.axis],
-                    "precession": c.precession.strip() or "0",
-                }
-                for c in s.circles
-            ],
-        },
-        "sampling": {"points": s.points, "curvature_weight": s.curvature_weight},
+        "geometry": _geometry_dict(s),
+        "sampling": {"points": s.points, "curvature_weight": f32(s.curvature_weight)},
         "body": {
             "profile": s.profile,
             "radius": f32(s.radius),
@@ -94,8 +114,27 @@ def document_to_settings(doc, s) -> None:
     """SpiroDocument -> Blender-Eigenschaften. Der Aufrufer unterdrückt die Live-Updates."""
     s.title, s.seed = doc.title, doc.seed
 
-    s.circles.clear()
-    for c in doc.geometry.circles:
+    g = doc.geometry
+    circles = []
+    if isinstance(g, spiro3d.EpicycleParams):
+        s.geometry_mode = "epicycles"
+        circles = g.circles
+    else:
+        s.geometry_mode = "rolling"
+        s.turns = str(g.to_dict()["turns"])
+        s.pen, s.wheel_phase, s.wheel_frame, s.wheel_twist = g.pen, g.phase, g.frame, g.twist
+        if isinstance(g.guide, spiro3d.TorusKnot):
+            s.guide_type = "torus_knot"
+            k = g.guide
+            s.knot_p, s.knot_q, s.knot_major, s.knot_minor = k.p, k.q, k.major, k.minor
+        else:
+            s.guide_type = "epicycles"
+            circles = g.guide.circles
+
+    # Bei Torusknoten bleibt die Kreisliste erhalten (für einen späteren Wechsel zu Modus D).
+    if circles:
+        s.circles.clear()
+    for c in circles:
         item = s.circles.add()
         data = c.to_dict()
         item.radius = c.radius

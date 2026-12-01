@@ -140,3 +140,35 @@ def test_export_writes_image_params_and_preview(settings, tmp_path, file_kind):
 def test_lights_are_invisible_to_camera(settings):
     for name in (spiro_scene.KEY_NAME, spiro_scene.FILL_NAME):
         assert bpy.data.objects[name].visible_camera is False
+
+
+def test_rolling_mode_from_panel_and_file(settings, tmp_path):
+    settings.geometry_mode = "rolling"
+    assert settings.last_error == ""
+    assert "Umläufe" in settings.info
+    doc = settings_to_document(settings)
+    assert isinstance(doc.geometry, spiro3d.RollingParams)
+    assert doc.geometry.to_dict()["turns"] == "37/2"
+    assert _vertex_count() == settings.preview_points * settings.segments
+
+    settings.turns = "abc"
+    assert settings.last_error
+    settings.turns = "61/3"
+    assert settings.info.startswith("3 Umläufe")
+
+    settings.guide_type = "epicycles"
+    doc = settings_to_document(settings)
+    assert isinstance(doc.geometry.guide, spiro3d.EpicycleParams)
+
+    knot = spiro3d.SpiroDocument(
+        title="Knoten",
+        geometry=spiro3d.RollingParams(guide=spiro3d.TorusKnot(3, 5, 1.0, 0.35), turns="61/3",
+                                       pen=0.1, frame="frenet"),
+    )
+    path = spiro3d.save_document(knot, tmp_path / "knoten.json")
+    assert bpy.ops.spiro3d.load(filepath=str(path)) == {"FINISHED"}
+    assert settings.geometry_mode == "rolling" and settings.knot_q == 5
+    assert settings_to_document(settings).geometry.to_dict() == knot.geometry.to_dict()
+    # Zurück zu Modus D: die Kreisliste ist noch da.
+    settings.geometry_mode = "epicycles"
+    assert settings.last_error == ""

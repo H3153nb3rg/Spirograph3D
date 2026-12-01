@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .epicycles import evaluate
 from .frames import Frames, frenet_frames, parallel_transport_frames
 from .mesh import TubeMesh, tube_mesh
 from .params import SpiroDocument
@@ -45,7 +44,7 @@ def build_geometry(doc: SpiroDocument, points: int | None = None) -> Geometry:
         doc.geometry, points or s.points, curvature_weight=s.curvature_weight,
         oversample=s.oversample,
     )
-    curve = evaluate(doc.geometry, t)
+    curve = doc.geometry.evaluate(t)
     if b.frame == "frenet":
         frames = frenet_frames(curve)
     else:

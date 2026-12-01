@@ -104,6 +104,12 @@ class EpicycleParams:
     def to_dict(self) -> dict:
         return {"mode": "epicycles", "circles": [c.to_dict() for c in self.circles]}
 
+    def period(self) -> float:
+        return closing_period(self)
+
+    def evaluate(self, t) -> np.ndarray:
+        return evaluate(self, t)
+
     @classmethod
     def from_dict(cls, data: dict) -> "EpicycleParams":
         mode = data.get("mode", "epicycles")

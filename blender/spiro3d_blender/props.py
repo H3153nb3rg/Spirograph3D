@@ -80,9 +80,34 @@ class SpiroSettings(bpy.types.PropertyGroup):
     last_error: StringProperty(name="Fehler", default="")
     export_dir: StringProperty(name="Exportordner", subtype="DIR_PATH", default="//spiro3d_export")
 
+    info: StringProperty(name="Info", default="")
+
     # Geometrie
+    geometry_mode: EnumProperty(name="Modus", items=[
+        ("epicycles", "D: Epizykel-Kette", "Summe rotierender Kreise im Raum"),
+        ("rolling", "G: Rad auf Raumkurve", "Rad rollt entlang einer Führungskurve"),
+    ], default="epicycles", update=on_change)
     circles: CollectionProperty(type=SpiroCircle)
     active_circle: IntProperty(name="Aktiver Kreis", default=0)
+
+    # Modus G: Führungskurve und Rad
+    guide_type: EnumProperty(name="Führungskurve", items=[
+        ("torus_knot", "Torusknoten", ""),
+        ("epicycles", "Epizykel-Kette", "Die Kreisliste oben bildet die Führungskurve"),
+    ], default="torus_knot", update=on_change)
+    knot_p: _int("p (Umläufe um z)", 2, min=1, soft_max=20)
+    knot_q: _int("q (Umläufe um die Seele)", 3, soft_min=-20, soft_max=20)
+    knot_major: _float("Torusradius", 1.0, min=0.01, soft_max=5.0)
+    knot_minor: _float("Seelenradius", 0.4, min=0.0, soft_max=2.0)
+    turns: StringProperty(name="Radumdrehungen", default="37/2", update=on_change,
+                          description="Umdrehungen pro Umlauf, Ganzzahl oder Bruch a/b "
+                                      "(schließt sich nach b Umläufen)")
+    pen: _float("Stiftabstand", 0.25, min=0.0, soft_max=1.0, step=1, precision=4)
+    wheel_phase: _float("Radphase", 0.0, subtype="ANGLE")
+    wheel_frame: EnumProperty(name="Radrahmen", items=_items(("parallel", "frenet"),
+                              {"parallel": "Parallel-Transport", "frenet": "Frenet"}),
+                              default="parallel", update=on_change)
+    wheel_twist: _int("Radverdrillung", 0, soft_min=-20, soft_max=20)
 
     # Abtastung
     points: _int("Punkte (Druck)", _smp.points, min=3, soft_max=500000)

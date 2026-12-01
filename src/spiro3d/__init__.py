@@ -40,8 +40,10 @@ from .params import (
     ParameterError,
     SamplingParams,
     SpiroDocument,
+    geometry_from_dict,
 )
 from .pipeline import Geometry, build_geometry
+from .rolling import RollingParams, TorusKnot
 from .sampling import adaptive_parameters, uniform_parameters
 from .storage import (
     embed_png_parameters,
@@ -68,8 +70,10 @@ __all__ = [
     "MaterialParams",
     "OutputParams",
     "ParameterError",
+    "RollingParams",
     "SamplingParams",
     "SpiroDocument",
+    "TorusKnot",
     "TubeMesh",
     "adaptive_parameters",
     "build_geometry",
@@ -81,6 +85,7 @@ __all__ = [
     "export_paths",
     "from_json",
     "frenet_frames",
+    "geometry_from_dict",
     "hypotrochoid",
     "load_document",
     "parallel_transport_frames",

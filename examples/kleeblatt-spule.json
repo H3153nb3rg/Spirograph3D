@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "spiro3d",
+    "version": "0.3.0",
+    "git_commit": "6d629598f24ea98cbfebb2a02889e168e954740d",
+    "git_dirty": true
+  },
+  "created": "2026-12-01T00:20:32+00:00",
+  "title": "Kleeblatt-Spule",
+  "seed": 0,
+  "geometry": {
+    "mode": "rolling",
+    "guide": {
+      "type": "torus_knot",
+      "p": 2,
+      "q": 3,
+      "major": 1.0,
+      "minor": 0.4
+    },
+    "turns": "91/2",
+    "pen": 0.11,
+    "phase": 0.0,
+    "frame": "parallel",
+    "twist": 0,
+    "guide_samples": 20000
+  },
+  "sampling": {
+    "points": 60000,
+    "curvature_weight": 1.0,
+    "oversample": 8
+  },
+  "body": {
+    "profile": "tube",
+    "radius": 0.007,
+    "radius_mod": "constant",
+    "radius_mod_amount": 0.5,
+    "band_aspect": 0.25,
+    "segments": 16,
+    "frame": "parallel",
+    "twist": 0
+  },
+  "material": {
+    "color": "#1d3b5a",
+    "color_mode": "gradient",
+    "color_end": "#c8553d",
+    "roughness": 0.35,
+    "metallic": 0.0,
+    "transmission": 0.0
+  },
+  "lighting": {
+    "preset": "softbox_left",
+    "key_azimuth_deg": 135.0,
+    "key_elevation_deg": 40.0,
+    "key_size": 2.0,
+    "key_strength": 1.0,
+    "fill_strength": 0.3,
+    "ambient_strength": 0.2,
+    "shadow_catcher": true
+  },
+  "camera": {
+    "type": "orthographic",
+    "azimuth_deg": 15.0,
+    "elevation_deg": 40.0,
+    "roll_deg": 0.0,
+    "focal_length_mm": 85.0,
+    "margin": 0.08
+  },
+  "background": {
+    "mode": "color",
+    "color": "#ffffff"
+  },
+  "output": {
+    "paper": "A2",
+    "orientation": "portrait",
+    "width_mm": 420.0,
+    "height_mm": 594.0,
+    "dpi": 300,
+    "file": "tiff16",
+    "engine": "cycles",
+    "render_samples": 1024,
+    "preview_jpeg": true,
+    "pixels": [4961, 7016]
+  },
+  "animation": null
+}
