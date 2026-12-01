@@ -59,7 +59,7 @@ def test_file_contains_every_value_explicitly(doc):
     for section in ("sampling", "body", "material", "lighting", "camera", "background", "output"):
         expected = set(getattr(doc, section).to_dict())
         assert set(data[section]) == expected
-    assert data["output"]["pixels"] == [4961, 7016]
+    assert data["output"]["pixels"] == [5953, 8419]
     assert data["output"]["width_mm"] == 420.0
     assert data["geometry"]["circles"][1]["freq"] == "-7/3"
 
@@ -68,7 +68,7 @@ def test_missing_values_get_defaults():
     data = {"schema_version": 1, "geometry": {"circles": [{"radius": 1, "freq": 3}]}}
     d = SpiroDocument.from_dict(data)
     assert d.body == BodyParams()
-    assert d.output.pixels == (4961, 7016)
+    assert d.output.pixels == (5953, 8419)
 
 
 @pytest.mark.parametrize(
@@ -103,13 +103,13 @@ def test_invalid_json_text():
 
 
 def test_output_sizes():
-    assert OutputParams(paper="A2", orientation="landscape").pixels == (7016, 4961)
+    assert OutputParams(paper="A2", orientation="landscape").pixels == (8419, 5953)
     assert OutputParams(paper="A4", dpi=150).pixels == (1240, 1754)
     custom = OutputParams(paper="custom", width_mm=500, height_mm=300, orientation="portrait")
     assert custom.size_mm == (300.0, 500.0)
     # Gespeicherte Maße eines Normformats sind nur Information.
     stored = OutputParams(paper="A3").to_dict()
-    assert OutputParams.from_dict(stored).pixels == (3508, 4961)
+    assert OutputParams.from_dict(stored).pixels == (4209, 5953)
 
 
 def test_stamp_sets_time_and_generator(doc):
@@ -182,7 +182,7 @@ def test_cli_new_check_obj(tmp_path, capsys):
     path = tmp_path / "motiv.json"
     assert main(["new", str(path)]) == 0
     assert main(["check", str(path)]) == 0
-    assert "4961 x 7016 px" in capsys.readouterr().out
+    assert "5953 x 8419 px" in capsys.readouterr().out
     assert main(["obj", str(path), "--points", "200"]) == 0
     assert (tmp_path / "motiv.obj").exists()
 

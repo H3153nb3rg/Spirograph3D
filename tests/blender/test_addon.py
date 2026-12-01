@@ -56,7 +56,7 @@ def test_example_builds_preview_scene(settings):
         assert name in bpy.data.objects
     assert bpy.data.objects[spiro_scene.FLOOR_NAME].is_shadow_catcher
     r = bpy.context.scene.render
-    assert (r.resolution_x, r.resolution_y) == (4961, 7016)
+    assert (r.resolution_x, r.resolution_y) == (5953, 8419)
     assert r.resolution_percentage == settings.preview_percent
 
 

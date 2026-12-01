@@ -141,7 +141,7 @@ class OutputParams(Section):
     orientation: str = "portrait"
     width_mm: float | None = None  # nur bei "custom"
     height_mm: float | None = None  # nur bei "custom"
-    dpi: int = 300
+    dpi: int = 360  # Epson-Drucker rechnen intern mit 360 ppi
     file: str = "tiff16"
     engine: str = "cycles"
     render_samples: int = 1024
