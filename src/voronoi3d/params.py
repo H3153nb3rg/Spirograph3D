@@ -49,9 +49,15 @@ class PointsParams(Section):
     distribution: str = "poisson"  # poisson: gleichmäßig organisch
     min_distance_mm: float = 14.0  # Abstand der Punkte, bestimmt die Zellgröße
     relax: int = 2  # Lloyd-Schritte, glätten ungleiche Zellen
+    density_image: str = ""  # PNG: dunkel = dichte Punkte, hell = weite; "" = gleichmäßig
+    density_range: float = 3.0  # Punktabstand in Weiß relativ zu Schwarz (min_distance_mm)
 
     def validate(self) -> None:
         check_choice(self.distribution, self.DISTRIBUTIONS, "points.distribution")
+        check(isinstance(self.density_image, str), "points.density_image",
+              "Dateipfad als Text, leer für keinen")
+        check(_number(self.density_range) and 1.0 <= self.density_range <= 20.0,
+              "points.density_range", "muss in [1, 20] liegen")
         check(_number(self.min_distance_mm) and self.min_distance_mm >= 1.0,
               "points.min_distance_mm", "mindestens 1 mm")
         check(isinstance(self.relax, int) and 0 <= self.relax <= 20, "points.relax",

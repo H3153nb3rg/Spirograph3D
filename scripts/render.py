@@ -73,7 +73,9 @@ def main(argv: list[str]) -> int:
     # Leere Szene: Startdatei-Objekte (Würfel, Lampe, Kamera) würden sonst mitgerendert.
     for obj in list(bpy.data.objects):
         bpy.data.objects.remove(obj)
-    options = {"points": args.points} if generator == "spiro3d" else {}
+    # Relative Pfade in der Datei (Dichtebild) gelten vom Ordner der Parameterdatei aus.
+    options = ({"points": args.points} if generator == "spiro3d"
+               else {"base_dir": args.params.resolve().parent})
     paths = scene.export_document(doc, args.out, bpy.context.scene, percentage=args.percent,
                                   samples=args.samples, use_gpu=not args.cpu, **options)
     for kind, path in paths.items():

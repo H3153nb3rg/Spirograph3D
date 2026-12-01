@@ -123,14 +123,17 @@ def pdf_bytes(doc: VoronoiDocument, geo: Geometry, layers: list, params_json: st
 # --------------------------------------------------------------------------- Schreiben
 
 
-def write_vector(doc: VoronoiDocument, path: str | Path, geo: Geometry | None = None
-                 ) -> list[Path]:
-    """Schreibt SVG oder PDF (nach Endung); bei ``one_file_per_layer`` eine Datei je Ebene."""
+def write_vector(doc: VoronoiDocument, path: str | Path, geo: Geometry | None = None,
+                 base_dir: str | Path | None = None) -> list[Path]:
+    """Schreibt SVG oder PDF (nach Endung); bei ``one_file_per_layer`` eine Datei je Ebene.
+
+    ``base_dir``: Ordner für relative Pfade (Dichtebild), wenn ``geo`` fehlt.
+    """
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix not in (".svg", ".pdf"):
         raise ParameterError(f"{path.name}: Endung muss .svg oder .pdf sein")
-    geo = geo or build_geometry(doc, meshes=False)
+    geo = geo or build_geometry(doc, meshes=False, base_dir=base_dir)
     params_json = to_json(doc)
     path.parent.mkdir(parents=True, exist_ok=True)
     if doc.vector.one_file_per_layer:

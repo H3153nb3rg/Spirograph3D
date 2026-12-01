@@ -31,14 +31,16 @@ def refresh(context, force: bool = False) -> bool:
     s = context.scene.voronoi3d
     try:
         doc = settings_to_document(s)
+        if s.live_preview or force:
+            # Dichtebild fehlt o. ä.: erst beim Berechnen der Zellen erkennbar
+            geo = voronoi_scene.setup_scene(doc, context.scene, percentage=s.preview_percent,
+                                            use_gpu=None)
     except (voronoi3d.ParameterError, ValueError) as exc:
         s.last_error = str(exc)
         return False
     s.last_error = ""
     if not (s.live_preview or force):
         return True
-    geo = voronoi_scene.setup_scene(doc, context.scene, percentage=s.preview_percent,
-                                    use_gpu=None)
     s.info = voronoi_scene.describe(doc, geo)
     return True
 

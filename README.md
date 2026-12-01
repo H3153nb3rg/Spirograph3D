@@ -224,7 +224,8 @@ Zweiter Generator: 4 bis 12 dünne Platten liegen übereinander, ihre Löcher en
 aus Voronoi-Zellen. Licht von schräg oben wirft die Kanten jeder Platte als Schatten
 auf die Ebenen darunter. Parameterformat, Speichern und Parameter in den Bilddateien
 folgen denselben Regeln wie spiro3d (gemeinsamer Kern `printcore`). Längen in mm auf
-dem Blatt. Beispiel: [`examples/voronoi-ozean.json`](examples/voronoi-ozean.json).
+dem Blatt. Beispiele: [`examples/voronoi-ozean.json`](examples/voronoi-ozean.json) und mit Dichtebild
+[`examples/voronoi-verlauf.json`](examples/voronoi-verlauf.json).
 
 ```bash
 python -m voronoi3d new out/ozean.json            # Beispiel mit allen Standardwerten
@@ -236,7 +237,7 @@ python -m voronoi3d pdf out/ozean.json
 
 | Gruppe | Inhalt |
 | --- | --- |
-| `points` | `distribution` (`poisson`, `random`, `jitter_grid`), `min_distance_mm` (Zellgröße), `relax` (Lloyd-Schritte) |
+| `points` | `distribution` (`poisson`, `random`, `jitter_grid`), `min_distance_mm` (Zellgröße), `relax` (Lloyd-Schritte), `density_image`, `density_range` (Dichtebild, siehe unten) |
 | `cells` | `margin_mm` (Rand ohne Löcher), `edge_holes` (`clip` oder `drop`), `min_hole_area_mm2`, `segment_mm` (Feinheit der Rundungen) |
 | `stack` | `spacing_mm` (Luft zwischen zwei Platten), `thickness_mm`, `bevel_mm` (Kantenfase, nur im Render) |
 | `layers` | Liste von unten nach oben, jede Ebene mit allen Werten, siehe unten |
@@ -257,6 +258,17 @@ python -m voronoi3d pdf out/ozean.json
 
 Der Schatten einer Kante fällt um (Abstand + Dicke) / tan(Lichthöhe) neben die Kante;
 `check` zeigt den Wert an.
+
+**Dichtebild**: `points.density_image` ist ein PNG (Graustufen oder Farbe, 1 bis 16 bit),
+das auf das ganze Blatt gestreckt wird. Dunkle Stellen bekommen den Punktabstand
+`min_distance_mm` (kleine Zellen), weiße den `density_range`-fachen (große Zellen),
+dazwischen linear; Transparenz zählt als Weiß. Das Bild wirkt auf die Grundzellen und
+ebenso auf Ebenen mit eigenen oder geteilten Zellen. Relative Pfade gelten vom Ordner der Parameterdatei aus
+(in Blender vom Ordner der .blend-Datei; `//` am Anfang ist erlaubt). Das Glätten
+(`relax`) gewichtet nach der Dichte und ebnet den Verlauf daher nicht ein. Das Bild
+selbst steht nicht in den exportierten Dateien, nur sein Pfad: Wer ein Motiv weitergibt,
+gibt das PNG mit. Tipp: In dichten Bereichen werden die Zellen klein, die Stege
+(`web_mm`) bleiben gleich breit; dort entstehen daher kleinere oder gar keine Löcher.
 
 **In Blender** (Add-on Voronoi3D, Reiter **Voronoi3D** in der Seitenleiste): gleiche
 Bedienung wie Spiro3D, dazu eine Ebenenliste (oberste Ebene oben) mit Hinzufügen

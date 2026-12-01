@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from .layers import LayerOutline, Sheet, build_outlines
 from .params import VoronoiDocument
@@ -26,12 +27,14 @@ class Geometry:
     layers: list  # LayerGeometry, von unten nach oben
 
 
-def build_geometry(doc: VoronoiDocument, meshes: bool = True) -> Geometry:
+def build_geometry(doc: VoronoiDocument, meshes: bool = True,
+                   base_dir: str | Path | None = None) -> Geometry:
     """Umrisse und (mit ``meshes``) Netze aller Ebenen.
 
-    Ohne Netze reicht es für SVG/PDF und für schnelle Prüfungen.
+    Ohne Netze reicht es für SVG/PDF und für schnelle Prüfungen. ``base_dir`` ist der
+    Ordner, gegen den relative Pfade (Dichtebild) aufgelöst werden.
     """
-    sheet, outlines = build_outlines(doc)
+    sheet, outlines = build_outlines(doc, base_dir)
     layers = []
     for o in outlines:
         z = doc.stack.z_bottom(o.index)

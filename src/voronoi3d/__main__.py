@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
                   f"{shadow_offset_mm(doc):.1f} mm, Ausgabe {doc.output.paper} "
                   f"{doc.output.orientation} {w} x {h} px")
             if args.cells:
-                geo = build_geometry(doc, meshes=False)
+                geo = build_geometry(doc, meshes=False, base_dir=args.file.parent)
                 for layer in geo.layers:
                     o = layer.outline
                     print(f"  {o.index + 1:2d} {o.params.name:<12} {len(o.cells):5d} Zellen, "
@@ -64,11 +64,11 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command in ("svg", "pdf"):
             out = args.out or args.file.with_suffix("." + args.command)
-            for path in write_vector(stamp(doc), out):
+            for path in write_vector(stamp(doc), out, base_dir=args.file.parent):
                 print(f"-> {path}")
             return 0
 
-        geo = build_geometry(doc)
+        geo = build_geometry(doc, base_dir=args.file.parent)
         out = args.out or args.file.with_suffix(".obj")
         write_obj(out, geo.layers)
         n_faces = sum(len(layer.mesh.faces) for layer in geo.layers)

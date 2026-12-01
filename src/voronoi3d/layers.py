@@ -19,9 +19,11 @@ den Blattrand wandern, kommen am gegenüberliegenden Rand wieder herein.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
+from .density import load_density
 from .cells import area, clip_to_rect, contains, dedupe, hole, rectangle, voronoi_cells
 from .params import LayerParams, VoronoiDocument
 from .points import distribute, lloyd
@@ -46,9 +48,9 @@ class Sheet:
 
 
 def _sites(region: np.ndarray, min_distance: float, kind: str, relax: int,
-           rng: np.random.Generator) -> np.ndarray:
-    sites = distribute(kind, region, min_distance, rng)
-    return lloyd(sites, region, relax) if len(sites) > 1 else sites
+           rng: np.random.Generator, density=None) -> np.ndarray:
+    sites = distribute(kind, region, min_distance, rng, density)
+    return lloyd(sites, region, relax, density) if len(sites) > 1 else sites
 
 
 def _cells_of_sites(sites: np.ndarray, region: np.ndarray) -> tuple[list, np.ndarray]:
@@ -64,8 +66,8 @@ def _cells_of_sites(sites: np.ndarray, region: np.ndarray) -> tuple[list, np.nda
 
 
 def _cells_from_points(region: np.ndarray, min_distance: float, kind: str, relax: int,
-                       rng: np.random.Generator) -> list[np.ndarray]:
-    return _cells_of_sites(_sites(region, min_distance, kind, relax, rng), region)[0]
+                       rng: np.random.Generator, density=None) -> list[np.ndarray]:
+    return _cells_of_sites(_sites(region, min_distance, kind, relax, rng, density), region)[0]
 
 
 def shifted(sites: np.ndarray, shift: tuple[float, float], sheet: "Sheet") -> np.ndarray:
@@ -79,7 +81,10 @@ def _layer_rng(doc: VoronoiDocument, index: int) -> np.random.Generator:
     return np.random.default_rng([doc.seed, index + 1])
 
 
-def build_outlines(doc: VoronoiDocument) -> tuple[Sheet, list[LayerOutline]]:
+def build_outlines(doc: VoronoiDocument, base_dir: str | Path | None = None
+                   ) -> tuple[Sheet, list[LayerOutline]]:
+    """Zellen und Löcher aller Ebenen. ``base_dir``: Ordner für relative Pfade (Dichtebild)."""
+    density = load_density(doc, base_dir)
     w, h = doc.output.size_mm
     sheet = Sheet(w, h)
     region = sheet.polygon
@@ -88,7 +93,7 @@ def build_outlines(doc: VoronoiDocument) -> tuple[Sheet, list[LayerOutline]]:
     inner = (m, m, w - m, h - m)
 
     base_rng = np.random.default_rng(doc.seed)
-    base_sites = _sites(region, p.min_distance_mm, p.distribution, p.relax, base_rng)
+    base_sites = _sites(region, p.min_distance_mm, p.distribution, p.relax, base_rng, density)
     base_cells, base_owner = _cells_of_sites(base_sites, region)
     base_u = base_rng.random(len(base_cells))
     # Zufallswert je Punkt, damit eine verschobene Ebene dieselben Löcher wählen kann
@@ -110,12 +115,13 @@ def build_outlines(doc: VoronoiDocument) -> tuple[Sheet, list[LayerOutline]]:
             rng = _layer_rng(doc, i)
             dist = p.min_distance_mm * lp.point_scale
             if lp.cells == "own":
-                sites = _sites(region, dist, p.distribution, p.relax, rng)
+                sites = _sites(region, dist, p.distribution, p.relax, rng, density)
                 cells = _cells_of_sites(shifted(sites, shift, sheet), region)[0]
             else:  # split: Zellen der Ebene darunter feiner teilen
                 cells = []
                 for parent in outlines[-1].cells:
-                    cells += _cells_from_points(parent, dist, p.distribution, p.relax, rng)
+                    cells += _cells_from_points(parent, dist, p.distribution, p.relax, rng,
+                                                density)
             u = rng.random(len(cells))
 
         holes: list = [None] * len(cells)
