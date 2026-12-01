@@ -23,6 +23,7 @@ import numpy as np
 from .core import printcore_blender, spiro3d
 
 common = printcore_blender.scene
+common_anim = printcore_blender.animation
 NAMES = common.Names("Spiro3D")
 
 OBJECT_NAME = "Spiro3D"
@@ -76,6 +77,10 @@ def write_mesh(mesh: bpy.types.Mesh, geo) -> None:
     per_vertex = np.repeat(t, geo.mesh.segments).astype(np.float32)
     attr = mesh.attributes.get("spiro_t") or mesh.attributes.new("spiro_t", "FLOAT", "POINT")
     attr.data.foreach_set("value", per_vertex)
+    # Zurückgelegte Länge 0..1 je Punkt, fürs gleichmäßige Zeichnen in der Animation.
+    s_frac = np.repeat(spiro3d.arc_fraction(geo.points), geo.mesh.segments).astype(np.float32)
+    attr = mesh.attributes.get("spiro_s") or mesh.attributes.new("spiro_s", "FLOAT", "POINT")
+    attr.data.foreach_set("value", s_frac)
 
     if hasattr(mesh, "shade_smooth"):
         mesh.shade_smooth()
@@ -90,7 +95,12 @@ def build_object(doc, scene=None, points: int | None = None) -> bpy.types.Object
     mesh = bpy.data.meshes.get(OBJECT_NAME) or bpy.data.meshes.new(OBJECT_NAME)
     write_mesh(mesh, geo)
     obj = _object(scene, OBJECT_NAME, mesh)
+    # Standbild: keine Drehung und kein Zeichnen aus einem früheren Video übrig lassen.
+    common_anim.clear_animation(obj)
+    remove_draw_modifier(obj)
     obj.location = (0, 0, 0)
+    obj.rotation_mode = "XYZ"
+    obj.rotation_euler = (0, 0, 0)
     return obj
 
 
@@ -153,8 +163,10 @@ def apply_world(doc, scene) -> None:
     common.apply_world(doc, scene, NAMES)
 
 
-def apply_camera(doc, scene, obj: bpy.types.Object) -> bpy.types.Object:
-    return common.apply_camera(doc, scene, NAMES, obj)
+def apply_camera(doc, scene, obj: bpy.types.Object, fit_points=None) -> bpy.types.Object:
+    cam = bpy.data.objects.get(CAMERA_NAME)
+    common_anim.clear_animation(cam)
+    return common.apply_camera(doc, scene, NAMES, obj, fit_points=fit_points)
 
 
 # --------------------------------------------------------------------------- Szene
@@ -176,6 +188,128 @@ def setup_scene(doc, scene=None, points: int | None = None, percentage: int = 10
     for layer in scene.view_layers:
         layer.update()  # Matrizen für Viewport und Render aktualisieren
     return obj
+
+
+# --------------------------------------------------------------------------- Animation
+
+DRAW_MODIFIER = "Spiro3D Zeichnen"
+DRAW_GROUP = "Spiro3D Zeichnen"
+DRAW_VALUE = "Anteil"
+
+
+def _draw_group(attribute: str) -> bpy.types.NodeTree:
+    """Geometry Nodes: löscht alle Punkte, deren ``attribute`` größer als der Anteil ist.
+
+    Der Anteil steht in einem Wert-Knoten der Gruppe und bekommt dort die
+    Schlüsselbilder; das funktioniert in Blender 4.2 und 5 gleich.
+    """
+    group = bpy.data.node_groups.get(DRAW_GROUP)
+    if group is None:
+        group = bpy.data.node_groups.new(DRAW_GROUP, "GeometryNodeTree")
+        group.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+        group.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    if group.animation_data is not None:
+        group.animation_data_clear()
+    nodes, links = group.nodes, group.links
+    nodes.clear()
+    gin = nodes.new("NodeGroupInput")
+    gin.location = (-600, 0)
+    gout = nodes.new("NodeGroupOutput")
+    gout.location = (300, 0)
+    named = nodes.new("GeometryNodeInputNamedAttribute")
+    named.location = (-600, -200)
+    named.data_type = "FLOAT"
+    named.inputs["Name"].default_value = attribute
+    value = nodes.new("ShaderNodeValue")
+    value.name = value.label = DRAW_VALUE
+    value.location = (-600, -350)
+    compare = nodes.new("FunctionNodeCompare")
+    compare.location = (-300, -150)
+    compare.data_type = "FLOAT"
+    compare.operation = "GREATER_THAN"
+    delete = nodes.new("GeometryNodeDeleteGeometry")
+    delete.location = (0, 0)
+    delete.domain = "POINT"
+    attr_out = named.outputs.get("Attribute") or named.outputs[0]
+    links.new(attr_out, compare.inputs[0])
+    links.new(value.outputs[0], compare.inputs[1])
+    links.new(gin.outputs["Geometry"], delete.inputs["Geometry"])
+    links.new(compare.outputs["Result"], delete.inputs["Selection"])
+    links.new(delete.outputs["Geometry"], gout.inputs["Geometry"])
+    return group
+
+
+def remove_draw_modifier(obj: bpy.types.Object) -> None:
+    mod = obj.modifiers.get(DRAW_MODIFIER)
+    if mod is not None:
+        obj.modifiers.remove(mod)
+
+
+def apply_draw(doc, obj: bpy.types.Object, progress) -> None:
+    """Zeichnen: Modifier, dessen Anteil je Bild ein Schlüsselbild bekommt."""
+    remove_draw_modifier(obj)
+    attribute = "spiro_s" if doc.animation.draw_speed == "even" else "spiro_t"
+    group = _draw_group(attribute)
+    mod = obj.modifiers.new(DRAW_MODIFIER, "NODES")
+    mod.node_group = group
+    socket = group.nodes[DRAW_VALUE].outputs[0]
+    for frame, value in enumerate(progress, start=1):
+        socket.default_value = float(value)
+        socket.keyframe_insert("default_value", frame=frame)
+    common_anim._linear(group)
+
+
+def setup_animation(doc, scene=None, points: int | None = None, percentage: int = 100,
+                    samples: int | None = None, use_gpu: bool | None = True,
+                    frame_end: int | None = None) -> bpy.types.Object:
+    """Baut die Szene für das Video: Bildgröße, Drehung, Zeichnen, Ausgabeformat.
+
+    ``doc`` ist das normale Dokument; Bildgröße und Renderer kommen aus ``doc.animation``.
+    """
+    scene = scene or bpy.context.scene
+    a = doc.animation
+    video = spiro3d.video_document(doc)
+    obj = setup_scene(video, scene, points=points, percentage=percentage, samples=samples,
+                      use_gpu=use_gpu)
+    center, _radius = object_bounds(obj)
+    angles = spiro3d.angle_table(a)
+    if a.orbit != "none":
+        # Ausschnitt so wählen, dass die Figur in jeder Lage ins Bild passt.
+        seen = angles if a.orbit == "object" else -angles
+        fit = common_anim.orbit_fit_points(obj, center, seen)
+        cam = apply_camera(video, scene, obj, fit_points=fit)
+        if a.orbit == "object":
+            common_anim.keyframe_object_orbit(obj, center, angles)
+        else:
+            common_anim.keyframe_camera_orbit(cam, center, angles)
+    if a.draw:
+        apply_draw(doc, obj, spiro3d.progress_table(a))
+    common_anim.apply_video_settings(scene, a.frames, a.fps, a.file, a.quality,
+                                     frame_end=frame_end)
+    scene.frame_set(1)
+    return obj
+
+
+def export_video(doc, directory: str | Path, scene=None, percentage: int = 100,
+                 samples: int | None = None, points: int | None = None, use_gpu: bool = True,
+                 frame_end: int | None = None) -> dict[str, Path]:
+    """Rendert das Video (MP4 oder PNG-Bilder) und schreibt die Parameterdatei daneben.
+
+    ``percentage``, ``samples``, ``points`` und ``frame_end`` sind für Probeläufe gedacht.
+    """
+    scene = scene or bpy.context.scene
+    doc = spiro3d.stamp(doc)
+    paths = spiro3d.video_paths(doc, directory)
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    setup_animation(doc, scene, points=points, percentage=percentage, samples=samples,
+                    use_gpu=use_gpu, frame_end=frame_end)
+    kind = doc.animation.file
+    target = paths["video"] if kind == "mp4" else paths["frames"]
+    common_anim.render_animation(scene, target, kind)
+    spiro3d.save_document(doc, paths["params"])
+    out = {"params": paths["params"]}
+    out["video" if kind == "mp4" else "frames"] = target
+    return out
 
 
 # --------------------------------------------------------------------------- Export

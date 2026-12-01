@@ -8,6 +8,7 @@ Ausführen mit dem bpy-Paket von PyPI (passende Python-Version nötig):
 Ohne ``bpy`` werden die Tests übersprungen.
 """
 
+import math
 import sys
 from pathlib import Path
 
@@ -96,6 +97,7 @@ def test_orthographic_camera_frames_object_with_margin(settings):
     cam = bpy.context.scene.camera
     obj = bpy.data.objects[spiro_scene.OBJECT_NAME]
     from bpy_extras.object_utils import world_to_camera_view
+    from mathutils import Vector
 
     step = max(1, _vertex_count() // 2000)
     co = [obj.matrix_world @ obj.data.vertices[i].co for i in range(0, _vertex_count(), step)]
@@ -182,6 +184,7 @@ def test_rolling_mode_from_panel_and_file(settings, tmp_path):
 def test_vector_projection_matches_blender_camera(settings, camera_type):
     from bpy_extras.object_utils import world_to_camera_view
     from mathutils import Vector
+    from mathutils import Vector
 
     settings.camera_type = camera_type
     settings.azimuth_deg, settings.elevation_deg, settings.roll_deg = 40.0, 25.0, 12.0
@@ -215,3 +218,104 @@ def test_vector_settings_roundtrip_and_export(settings, tmp_path):
     assert len(list((tmp_path / "op").glob("*.svg"))) == 1
     document_to_settings(spiro3d.load_document(written[0]), settings)
     assert settings.vector_stroke_mm == pytest.approx(0.5)
+
+
+def _projected_inside(scene, obj, margin=0.0):
+    """Alle Ecken (mit Modifiern und Drehung) im Kamerabild?"""
+    from bpy_extras.object_utils import world_to_camera_view
+    from mathutils import Vector
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    ev = obj.evaluated_get(depsgraph)
+    mesh = ev.to_mesh()
+    try:
+        mw = ev.matrix_world
+        cam = scene.camera.evaluated_get(depsgraph)
+        n = len(mesh.vertices)
+        co = np.empty(n * 3, dtype=np.float32)
+        mesh.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3)[::50]
+        pts = [world_to_camera_view(scene, cam, mw @ Vector(c.tolist())) for c in co]
+    finally:
+        ev.to_mesh_clear()
+    if not pts:
+        return 0, 0.5, 0.5, 0.5, 0.5
+    xs = [p.x for p in pts]
+    ys = [p.y for p in pts]
+    return n, min(xs), max(xs), min(ys), max(ys)
+
+
+@pytest.mark.parametrize("orbit", ["object", "camera"])
+def test_orbit_keeps_figure_in_frame(settings, orbit):
+    doc = settings_to_document(settings)
+    a = doc.animation
+    a.orbit, a.duration_s, a.fps = orbit, 2.0, 12
+    scene = bpy.context.scene
+    obj = spiro_scene.setup_animation(doc, scene, points=1500, use_gpu=None)
+    assert (scene.frame_start, scene.frame_end, scene.render.fps) == (1, 24, 12)
+    assert (scene.render.resolution_x, scene.render.resolution_y) == (3840, 2160)
+    lows, highs = [], []
+    for frame in (1, 7, 13, 19, 24):
+        scene.frame_set(frame)
+        expected = math.radians(spiro3d.orbit_angle(a, frame))
+        if orbit == "object":
+            z = obj.matrix_world.to_euler().z
+            assert math.cos(z - expected) == pytest.approx(1.0, abs=1e-6)
+        _, x0, x1, y0, y1 = _projected_inside(scene, obj)
+        lows.append(min(x0, y0))
+        highs.append(max(x1, y1))
+        assert 0.0 <= x0 and x1 <= 1.0 and 0.0 <= y0 and y1 <= 1.0
+    # Ausschnitt nicht viel zu groß: in mindestens einer Lage nahe am Rand
+    m = doc.camera.margin
+    assert min(lows) < m + 0.05 or max(highs) > 1 - m - 0.05
+    # Zurück zum Standbild: keine Schlüsselbilder mehr
+    live.refresh(bpy.context, force=True)
+    assert obj.animation_data is None or obj.animation_data.action is None
+    assert scene.camera.animation_data is None or scene.camera.animation_data.action is None
+    assert tuple(obj.rotation_euler) == (0.0, 0.0, 0.0)
+
+
+def test_draw_modifier_grows_curve(settings):
+    doc = settings_to_document(settings)
+    a = doc.animation
+    a.orbit, a.draw, a.duration_s, a.fps = "none", True, 2.0, 10
+    a.draw_start_s, a.draw_end_s, a.draw_easing = 0.0, 1.9, "linear"
+    scene = bpy.context.scene
+    obj = spiro_scene.setup_animation(doc, scene, points=1500, use_gpu=None)
+    counts = []
+    for frame in (1, 6, 11, 20):
+        scene.frame_set(frame)
+        counts.append(_projected_inside(scene, obj)[0])
+    assert counts[0] < counts[1] < counts[2] < counts[3]
+    assert counts[3] == len(obj.data.vertices)
+    live.refresh(bpy.context, force=True)
+    assert spiro_scene.DRAW_MODIFIER not in obj.modifiers
+
+
+def test_animation_settings_roundtrip(settings):
+    settings.anim_orbit = "camera"
+    settings.anim_orbit_deg = 90.0
+    settings.anim_draw = True
+    settings.anim_file = "png"
+    doc = settings_to_document(settings)
+    assert (doc.animation.orbit, doc.animation.orbit_deg, doc.animation.draw) == ("camera", 90.0, True)
+    settings.anim_orbit = "object"
+    document_to_settings(doc, settings)
+    assert settings.anim_orbit == "camera" and settings.anim_file == "png"
+
+
+@pytest.mark.parametrize("file_kind", ["png", "mp4"])
+def test_export_video_small(settings, tmp_path, file_kind):
+    doc = settings_to_document(settings)
+    a = doc.animation
+    a.width_px, a.height_px, a.fps, a.duration_s, a.file = 64, 36, 10, 1.0, file_kind
+    a.draw = True
+    paths = spiro_scene.export_video(doc, tmp_path, bpy.context.scene, samples=1, points=800,
+                                     use_gpu=False, frame_end=3)
+    assert spiro3d.load_document(paths["params"]).animation.file == file_kind
+    if file_kind == "png":
+        assert sorted(p.name for p in paths["frames"].iterdir()) == [
+            "bild_0001.png", "bild_0002.png", "bild_0003.png"]
+    else:
+        data = paths["video"].read_bytes()
+        assert len(data) > 500 and b"ftyp" in data[:64]

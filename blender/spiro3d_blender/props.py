@@ -23,6 +23,7 @@ P = spiro3d  # Kurzname für Standardwerte
 _body, _mat, _light = P.BodyParams(), P.MaterialParams(), P.LightingParams()
 _cam, _bg, _out, _smp = P.CameraParams(), P.BackgroundParams(), P.OutputParams(), P.SamplingParams()
 _vec = P.VectorParams()
+_anim = P.AnimationParams()
 
 
 def hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
@@ -185,6 +186,41 @@ class SpiroSettings(bpy.types.PropertyGroup):
     preview_jpeg: BoolProperty(name="JPEG-Vorschau", default=_out.preview_jpeg)
 
     # Vektor (ändert die 3D-Vorschau nicht, daher ohne on_change)
+    # Animation (ändert die Vorschau erst beim Knopf „Animation vorbereiten“)
+    anim_width_px: IntProperty(name="Breite px", default=_anim.width_px, min=16, max=8192, step=2)
+    anim_height_px: IntProperty(name="Höhe px", default=_anim.height_px, min=16, max=8192, step=2)
+    anim_fps: IntProperty(name="Bilder pro Sekunde", default=_anim.fps, min=1, max=120)
+    anim_duration_s: FloatProperty(name="Dauer s", default=_anim.duration_s, min=0.1, soft_max=120)
+    anim_orbit: EnumProperty(name="Drehung", items=_items(P.AnimationParams.ORBITS,
+                             {"object": "Figur dreht sich", "camera": "Kamera fährt herum",
+                              "none": "Keine"}), default=_anim.orbit)
+    anim_orbit_deg: FloatProperty(name="Winkel", default=_anim.orbit_deg, soft_min=-720,
+                                  soft_max=720)
+    anim_orbit_easing: EnumProperty(name="Verlauf Drehung", items=_items(
+        P.AnimationParams.EASINGS, {"linear": "Gleichmäßig (Schleife)",
+                                    "smooth": "Sanft an und aus", "ease_out": "Sanft aus"}),
+        default=_anim.orbit_easing)
+    anim_draw: BoolProperty(name="Kurve zeichnet sich", default=_anim.draw)
+    anim_draw_start_s: FloatProperty(name="Zeichnen ab s", default=_anim.draw_start_s, min=0.0)
+    anim_draw_end_s: FloatProperty(name="Zeichnen bis s", default=_anim.draw_end_s, min=0.01)
+    anim_draw_easing: EnumProperty(name="Verlauf Zeichnen", items=_items(
+        P.AnimationParams.EASINGS, {"linear": "Gleichmäßig", "smooth": "Sanft an und aus",
+                                    "ease_out": "Sanft aus"}), default=_anim.draw_easing)
+    anim_draw_speed: EnumProperty(name="Tempo", items=_items(P.AnimationParams.SPEEDS,
+                                  {"pen": "Wie der Stift", "even": "Gleichmäßig nach Länge"}),
+                                  default=_anim.draw_speed)
+    anim_engine: EnumProperty(name="Renderer", items=_items(P.OutputParams.ENGINES,
+                              {"cycles": "Cycles", "eevee": "Eevee (schnell)"}),
+                              default=_anim.engine)
+    anim_render_samples: IntProperty(name="Samples", default=_anim.render_samples, min=1,
+                                     soft_max=4096)
+    anim_file: EnumProperty(name="Datei", items=_items(P.AnimationParams.FILES,
+                            {"mp4": "MP4 (H.264)", "png": "PNG-Einzelbilder"}),
+                            default=_anim.file)
+    anim_quality: EnumProperty(name="Qualität", items=_items(P.AnimationParams.QUALITIES,
+                               {"high": "Hoch", "perceptually_lossless": "Sichtbar verlustfrei",
+                                "medium": "Mittel"}), default=_anim.quality)
+
     vector_points: IntProperty(name="Punkte", default=_vec.points, min=3, soft_max=1000000)
     vector_stroke_mm: FloatProperty(name="Strichstärke mm", default=_vec.stroke_mm, min=0.001,
                                     soft_max=5.0, step=1, precision=3)
