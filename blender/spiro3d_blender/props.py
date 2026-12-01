@@ -22,6 +22,7 @@ from .core import spiro3d
 P = spiro3d  # Kurzname für Standardwerte
 _body, _mat, _light = P.BodyParams(), P.MaterialParams(), P.LightingParams()
 _cam, _bg, _out, _smp = P.CameraParams(), P.BackgroundParams(), P.OutputParams(), P.SamplingParams()
+_vec = P.VectorParams()
 
 
 def hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
@@ -182,6 +183,29 @@ class SpiroSettings(bpy.types.PropertyGroup):
                          default=_out.engine, update=on_change)
     render_samples: _int("Samples", _out.render_samples, min=1, soft_max=8192)
     preview_jpeg: BoolProperty(name="JPEG-Vorschau", default=_out.preview_jpeg)
+
+    # Vektor (ändert die 3D-Vorschau nicht, daher ohne on_change)
+    vector_points: IntProperty(name="Punkte", default=_vec.points, min=3, soft_max=1000000)
+    vector_stroke_mm: FloatProperty(name="Strichstärke mm", default=_vec.stroke_mm, min=0.001,
+                                    soft_max=5.0, step=1, precision=3)
+    vector_depth_width: FloatProperty(name="Tiefe über Breite", default=_vec.depth_width,
+                                      min=0.0, max=1.0)
+    vector_simplify_mm: FloatProperty(name="Ausdünnen mm", default=_vec.simplify_mm, min=0.0,
+                                      soft_max=0.5, step=1, precision=3)
+    vector_pieces: IntProperty(name="Abschnitte", default=_vec.pieces, min=1, soft_max=5000)
+    vector_color_mode: EnumProperty(name="Farbe", items=_items(P.VectorParams.COLOR_MODES,
+                                    {"material": "Wie Material", "black": "Schwarz"}),
+                                    default=_vec.color_mode)
+    vector_order: EnumProperty(name="Reihenfolge", items=_items(P.VectorParams.ORDERS,
+                               {"curve": "Entlang der Kurve (Plotter)",
+                                "depth": "Hinten zuerst (Verdecken)"}),
+                               default=_vec.order)
+    vector_halo_mm: FloatProperty(name="Freistellen mm", default=_vec.halo_mm, min=0.0,
+                                  soft_max=3.0, step=1, precision=3)
+    vector_background: BoolProperty(name="Hintergrundfläche", default=_vec.background)
+    vector_format: EnumProperty(name="Format", items=[("svg", "SVG", ""), ("pdf", "PDF", ""),
+                                                      ("both", "SVG und PDF", "")],
+                                default="both")
 
 
 CLASSES = (SpiroCircle, SpiroSettings)

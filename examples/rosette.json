@@ -92,5 +92,16 @@
     "preview_jpeg": true,
     "pixels": [4961, 7016]
   },
+  "vector": {
+    "points": 100000,
+    "stroke_mm": 0.3,
+    "depth_width": 0.0,
+    "simplify_mm": 0.02,
+    "pieces": 200,
+    "color_mode": "material",
+    "order": "curve",
+    "halo_mm": 0.0,
+    "background": false
+  },
   "animation": null
 }

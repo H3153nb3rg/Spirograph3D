@@ -102,6 +102,17 @@ def settings_to_dict(s) -> dict:
         },
         "background": {"mode": s.background_mode, "color": rgb_to_hex(s.background_color)},
         "output": output,
+        "vector": {
+            "points": s.vector_points,
+            "stroke_mm": f32(s.vector_stroke_mm),
+            "depth_width": f32(s.vector_depth_width),
+            "simplify_mm": f32(s.vector_simplify_mm),
+            "pieces": s.vector_pieces,
+            "color_mode": s.vector_color_mode,
+            "order": s.vector_order,
+            "halo_mm": f32(s.vector_halo_mm),
+            "background": s.vector_background,
+        },
     }
 
 
@@ -172,3 +183,8 @@ def document_to_settings(doc, s) -> None:
     if o.paper == "custom":
         s.width_mm, s.height_mm = o.width_mm, o.height_mm
     s.file, s.engine, s.render_samples, s.preview_jpeg = o.file, o.engine, o.render_samples, o.preview_jpeg
+
+    v = doc.vector
+    s.vector_points, s.vector_stroke_mm, s.vector_depth_width = v.points, v.stroke_mm, v.depth_width
+    s.vector_simplify_mm, s.vector_pieces, s.vector_color_mode = v.simplify_mm, v.pieces, v.color_mode
+    s.vector_order, s.vector_halo_mm, s.vector_background = v.order, v.halo_mm, v.background

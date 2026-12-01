@@ -196,6 +196,31 @@ class SPIRO3D_PT_output(_Base, bpy.types.Panel):
         col.operator("spiro3d.export", icon="RENDER_STILL")
 
 
+class SPIRO3D_PT_vector(_Base, bpy.types.Panel):
+    bl_label = "Vektor (SVG/PDF)"
+    bl_parent_id = "SPIRO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        col = self.layout.column()
+        col.label(text="Linie wie die Kamera sie sieht, Seite aus Ausgabe")
+        col.prop(s, "vector_stroke_mm")
+        col.prop(s, "vector_depth_width")
+        col.prop(s, "vector_color_mode")
+        col.prop(s, "vector_order")
+        col.prop(s, "vector_halo_mm")
+        col.prop(s, "vector_background")
+        col.separator()
+        col.prop(s, "vector_points")
+        col.prop(s, "vector_simplify_mm")
+        col.prop(s, "vector_pieces")
+        col.separator()
+        col.prop(s, "vector_format")
+        col.prop(s, "export_dir")
+        col.operator("spiro3d.export_vector", icon="CURVE_BEZCURVE")
+
+
 CLASSES = (
     SPIRO3D_UL_circles,
     SPIRO3D_PT_main,
@@ -205,6 +230,7 @@ CLASSES = (
     SPIRO3D_PT_lighting,
     SPIRO3D_PT_camera,
     SPIRO3D_PT_output,
+    SPIRO3D_PT_vector,
 )
 
 

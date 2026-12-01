@@ -40,6 +40,7 @@ from .params import (
     ParameterError,
     SamplingParams,
     SpiroDocument,
+    VectorParams,
     geometry_from_dict,
 )
 from .pipeline import Geometry, build_geometry
@@ -56,6 +57,7 @@ from .storage import (
     stamp,
     to_json,
 )
+from .vector import build_drawing, camera_axes, project, simplify, write_vector
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -75,8 +77,11 @@ __all__ = [
     "SpiroDocument",
     "TorusKnot",
     "TubeMesh",
+    "VectorParams",
     "adaptive_parameters",
+    "build_drawing",
     "build_geometry",
+    "camera_axes",
     "closing_period",
     "embed_png_parameters",
     "epitrochoid",
@@ -89,12 +94,15 @@ __all__ = [
     "hypotrochoid",
     "load_document",
     "parallel_transport_frames",
+    "project",
     "read_png_parameters",
     "save_document",
+    "simplify",
     "stamp",
     "to_json",
     "tube_mesh",
     "uniform_parameters",
     "write_obj",
+    "write_vector",
     "__version__",
 ]

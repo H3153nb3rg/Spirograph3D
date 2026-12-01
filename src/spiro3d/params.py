@@ -202,6 +202,36 @@ class BackgroundParams(_Section):
 
 
 @dataclass
+class VectorParams(_Section):
+    """Reine Linie als SVG/PDF, z. B. für einen Plotter. Seitengröße kommt aus ``output``."""
+
+    section: ClassVar[str] = "vector"
+    COLOR_MODES: ClassVar[tuple] = ("material", "black")
+    ORDERS: ClassVar[tuple] = ("curve", "depth")
+
+    points: int = 100000  # Abtastung vor dem Ausdünnen (dichter als für das Netz)
+    stroke_mm: float = 0.3  # Strichstärke
+    depth_width: float = 0.0  # 0 = gleichmäßig, bis 1 = nahe Linien dicker, ferne dünner
+    simplify_mm: float = 0.02  # erlaubte Abweichung beim Ausdünnen der Punkte
+    pieces: int = 200  # Abschnitte für Farbverlauf und Tiefenwirkung
+    color_mode: str = "material"  # Farbe aus material oder Schwarz
+    order: str = "curve"  # curve: in Zeichenreihenfolge (Plotter), depth: hinten zuerst
+    halo_mm: float = 0.0  # Rand in Hintergrundfarbe um jede Linie; mit order=depth wirkt das wie Verdecken
+    background: bool = False  # Hintergrundfarbe als Fläche mitschreiben
+
+    def validate(self) -> None:
+        _check(isinstance(self.points, int) and self.points >= 3, "vector.points", "mindestens 3")
+        _check(self.stroke_mm > 0, "vector.stroke_mm", "muss größer als 0 sein")
+        _check(0 <= self.depth_width <= 1, "vector.depth_width", "muss in [0, 1] liegen")
+        _check(self.simplify_mm >= 0, "vector.simplify_mm", "darf nicht negativ sein")
+        _check(isinstance(self.pieces, int) and self.pieces >= 1, "vector.pieces", "mindestens 1")
+        _check_choice(self.color_mode, self.COLOR_MODES, "vector.color_mode")
+        _check_choice(self.order, self.ORDERS, "vector.order")
+        _check(self.halo_mm >= 0, "vector.halo_mm", "darf nicht negativ sein")
+        _check(isinstance(self.background, bool), "vector.background", "true oder false")
+
+
+@dataclass
 class OutputParams(_Section):
     """Ausgabeformat. ``pixels`` wird beim Speichern mitgeschrieben, aber immer berechnet."""
 
@@ -311,6 +341,7 @@ class SpiroDocument:
     camera: CameraParams = field(default_factory=CameraParams)
     background: BackgroundParams = field(default_factory=BackgroundParams)
     output: OutputParams = field(default_factory=OutputParams)
+    vector: VectorParams = field(default_factory=VectorParams)
     animation: dict | None = None  # Platzhalter für die Animationsstufe
 
     SECTIONS: ClassVar[dict] = {
@@ -321,6 +352,7 @@ class SpiroDocument:
         "camera": CameraParams,
         "background": BackgroundParams,
         "output": OutputParams,
+        "vector": VectorParams,
     }
 
     def __post_init__(self) -> None:

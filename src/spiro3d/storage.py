@@ -79,10 +79,15 @@ def save_document(doc: SpiroDocument, path: str | Path) -> Path:
 
 
 def load_document(path: str | Path) -> SpiroDocument:
-    """Liest eine Parameterdatei (.json) oder die eingebetteten Parameter eines PNG."""
+    """Liest eine Parameterdatei (.json) oder die eingebetteten Parameter aus PNG, SVG, PDF."""
     path = Path(path)
-    if path.suffix.lower() == ".png":
-        text = read_png_parameters(path)
+    suffix = path.suffix.lower()
+    if suffix in (".png", ".svg", ".pdf"):
+        from .vector import read_pdf_parameters, read_svg_parameters
+
+        reader = {".png": read_png_parameters, ".svg": read_svg_parameters,
+                  ".pdf": read_pdf_parameters}[suffix]
+        text = reader(path)
         if text is None:
             raise ParameterError(f"{path.name}: enthält keine spiro3d-Parameter")
         return from_json(text)
@@ -116,6 +121,8 @@ def export_paths(doc: SpiroDocument, directory: str | Path) -> dict[str, Path]:
         "image": directory / f"{base}{image_ext}",
         "params": directory / f"{base}.json",
         "preview": directory / f"{base}_preview.jpg",
+        "svg": directory / f"{base}.svg",
+        "pdf": directory / f"{base}.pdf",
     }
 
 
