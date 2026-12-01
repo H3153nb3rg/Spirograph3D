@@ -245,3 +245,43 @@ def test_render_script_picks_the_generator(tmp_path):
     path = voronoi3d.save_document(small_document(), tmp_path / "v.json")
     generator, _, doc = render._load(path)
     assert generator == "voronoi3d" and doc.title == "Test"
+
+
+def test_density_image_from_panel(settings, tmp_path):
+    import struct
+    import zlib
+
+    def png(path, value):
+        raw = b"".join(b"\x00" + bytes([0] * 8 + [value] * 8) for _ in range(4))
+
+        def chunk(kind, body):
+            return (struct.pack(">I", len(body)) + kind + body
+                    + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF))
+
+        path.write_bytes(b"\x89PNG\r\n\x1a\n"
+                         + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 4, 8, 0, 0, 0, 0))
+                         + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+    image = tmp_path / "dichte.png"
+    png(image, 255)
+    cells_before = len(vscene.geometry(settings_to_document(settings)).layers[0].outline.cells)
+    settings.min_distance_mm = 12.0
+    settings.density_image = str(image)
+    settings.density_range = 3.0
+    assert settings.last_error == ""
+    doc = settings_to_document(settings)
+    assert doc.points.density_image == str(image)
+    assert doc.points.density_range == 3.0
+    geo = vscene.geometry(doc)
+    assert len(geo.layers[0].outline.cells) != cells_before
+
+    # Bild ändern (neue Änderungszeit) baut neu, ohne dass sich ein Regler ändert
+    import os
+    import time
+
+    png(image, 0)
+    os.utime(image, ns=(time.time_ns() + 10**9, time.time_ns() + 10**9))
+    assert vscene.geometry(doc) is not geo
+
+    settings.density_image = str(tmp_path / "fehlt.png")
+    assert "points.density_image" in settings.last_error

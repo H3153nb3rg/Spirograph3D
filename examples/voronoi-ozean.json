@@ -12,7 +12,9 @@
   "points": {
     "distribution": "poisson",
     "min_distance_mm": 14.0,
-    "relax": 2
+    "relax": 2,
+    "density_image": "",
+    "density_range": 3.0
   },
   "cells": {
     "margin_mm": 10.0,

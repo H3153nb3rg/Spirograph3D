@@ -132,6 +132,12 @@ class VoronoiSettings(bpy.types.PropertyGroup):
                          description="Abstand der Punkte, bestimmt die Zellgröße")
     relax: _int("Glätten", _pts.relax, min=0, max=20,
                 description="Lloyd-Schritte, gleichen die Zellgrößen an")
+    density_image: StringProperty(name="Dichtebild", subtype="FILE_PATH", default="",
+                                  update=on_change,
+                                  description="PNG: dunkel = kleine Zellen, hell = große. "
+                                              "Leer = gleichmäßig")
+    density_range: _float("Spreizung", _pts.density_range, min=1.0, max=20.0,
+                          description="Punktabstand in Weiß relativ zu Schwarz")
 
     # Zellen
     margin_mm: _mm("Rand mm", _cells.margin_mm, soft_max=100.0)

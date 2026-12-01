@@ -62,6 +62,9 @@ class VORONOI3D_PT_cells(_Base, bpy.types.Panel):
         col.prop(s, "distribution")
         col.prop(s, "min_distance_mm")
         col.prop(s, "relax")
+        col.prop(s, "density_image")
+        if s.density_image:
+            col.prop(s, "density_range")
         col.separator()
         col.prop(s, "margin_mm")
         col.prop(s, "edge_holes")

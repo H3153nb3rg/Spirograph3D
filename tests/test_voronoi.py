@@ -324,3 +324,106 @@ def test_cli(tmp_path, capsys):
     assert main(["svg", str(path)]) == 0
     assert v.load_document(path.with_suffix(".svg")).title == "Ozean"
     assert main(["check", str(tmp_path / "fehlt.json")]) == 1
+
+
+# --------------------------------------------------------------------------- Dichtebild
+
+
+def _write_gray_png(path, gray):
+    """Kleines 8-bit-Graustufen-PNG ohne Zusatzpakete (Filter 0)."""
+    import struct
+    import zlib
+
+    gray = np.asarray(gray, dtype=np.uint8)
+    h, w = gray.shape
+    raw = b"".join(b"\x00" + gray[y].tobytes() for y in range(h))
+
+    def chunk(kind, body):
+        return (struct.pack(">I", len(body)) + kind + body
+                + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF))
+
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return path
+
+
+@pytest.mark.parametrize("mode", ["L", "LA", "RGB", "RGBA", "P", "I;16", "1"])
+def test_png_reader_matches_pillow(tmp_path, mode):
+    Image = pytest.importorskip("PIL.Image")
+    rng = np.random.default_rng(3)
+    # glatter Verlauf plus Rauschen: Pillow wählt dabei verschiedene Zeilenfilter
+    x = np.linspace(0, 255, 37)[None, :] + np.linspace(0, 60, 23)[:, None]
+    base = np.clip(x + rng.normal(0, 20, x.shape), 0, 255).astype(np.uint8)
+    img = Image.fromarray(base, "L")
+    if mode == "I;16":
+        img = Image.fromarray(base.astype(np.uint16) * 257)
+    elif mode != "L":
+        img = img.convert(mode)
+    path = tmp_path / "d.png"
+    img.save(path, optimize=False)
+    expected = np.asarray(img.convert("RGBA"), dtype=float) / 255.0
+    lum = expected[..., :3] @ np.array([0.2126, 0.7152, 0.0722])
+    lum = lum * expected[..., 3] + (1 - expected[..., 3])
+    if mode == "I;16":
+        lum = base / 255.0
+    assert np.allclose(v.read_png_gray(path), lum, atol=2e-3)
+
+
+def test_density_image_makes_dark_areas_dense(tmp_path):
+    gray = np.zeros((10, 20), dtype=np.uint8)
+    gray[:, 10:] = 255  # links schwarz, rechts weiß
+    _write_gray_png(tmp_path / "dichte.png", gray)
+    doc = small_doc()
+    doc.points.min_distance_mm = 8.0
+    doc.points.density_image = "dichte.png"
+    doc.points.density_range = 3.0
+    _, outlines = v.build_outlines(doc, base_dir=tmp_path)
+    cells = outlines[0].cells
+    assert sum(area(c) for c in cells) == pytest.approx(148 * 210, rel=1e-9)
+    centers = np.array([c.mean(axis=0) for c in cells])
+    left = (centers[:, 0] < 60).sum()
+    right = (centers[:, 0] > 88).sum()
+    assert left > 4 * right
+
+
+def test_density_range_one_changes_nothing_but_the_algorithm(tmp_path):
+    _write_gray_png(tmp_path / "grau.png", np.full((4, 4), 128))
+    doc = small_doc()
+    doc.points.density_image = str(tmp_path / "grau.png")  # absoluter Pfad
+    doc.points.density_range = 1.0
+    _, outlines = v.build_outlines(doc)
+    d = np.array([c.mean(axis=0) for c in outlines[0].cells])
+    # alle Punkte halten den Mindestabstand ein
+    gaps = np.linalg.norm(d[:, None] - d[None], axis=2) + np.eye(len(d)) * 1e9
+    assert gaps.min() > 0.5 * doc.points.min_distance_mm
+
+
+@pytest.mark.parametrize("kind", ["random", "jitter_grid"])
+def test_density_thins_other_distributions(tmp_path, kind):
+    gray = np.zeros((2, 2), dtype=np.uint8)
+    gray[:, 1] = 255
+    _write_gray_png(tmp_path / "d.png", gray)
+    doc = small_doc()
+    doc.points.distribution = kind
+    doc.points.min_distance_mm = 8.0
+    doc.points.relax = 0
+    doc.points.density_image = "//d.png"  # Blender-Schreibweise
+    _, outlines = v.build_outlines(doc, base_dir=tmp_path)
+    centers = np.array([c.mean(axis=0) for c in outlines[0].cells])
+    assert (centers[:, 0] < 50).sum() > 2 * (centers[:, 0] > 98).sum()
+
+
+def test_missing_density_image_is_a_parameter_error(tmp_path):
+    doc = small_doc()
+    doc.points.density_image = "fehlt.png"
+    with pytest.raises(v.ParameterError, match="points.density_image"):
+        v.build_outlines(doc, base_dir=tmp_path)
+
+
+def test_cli_resolves_density_next_to_the_file(tmp_path, capsys):
+    gray = np.zeros((4, 4), dtype=np.uint8)
+    _write_gray_png(tmp_path / "d.png", gray)
+    doc = small_doc()
+    doc.points.density_image = "d.png"
+    path = v.save_document(doc, tmp_path / "m.json")
+    assert main(["check", str(path), "--cells"]) == 0

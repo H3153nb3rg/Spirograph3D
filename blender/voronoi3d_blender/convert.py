@@ -54,6 +54,8 @@ def settings_to_dict(s) -> dict:
             "distribution": s.distribution,
             "min_distance_mm": f32(s.min_distance_mm),
             "relax": s.relax,
+            "density_image": s.density_image,
+            "density_range": f32(s.density_range),
         },
         "cells": {
             "margin_mm": f32(s.margin_mm),
@@ -115,6 +117,7 @@ def document_to_settings(doc, s) -> None:
 
     p = doc.points
     s.distribution, s.min_distance_mm, s.relax = p.distribution, p.min_distance_mm, p.relax
+    s.density_image, s.density_range = p.density_image, p.density_range
     c = doc.cells
     s.margin_mm, s.edge_holes = c.margin_mm, c.edge_holes
     s.min_hole_area_mm2, s.segment_mm = c.min_hole_area_mm2, c.segment_mm

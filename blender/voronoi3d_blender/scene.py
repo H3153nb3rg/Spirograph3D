@@ -57,7 +57,23 @@ def _object(scene, name: str, data) -> bpy.types.Object:
 _cache: dict = {"key": None, "geo": None}
 
 
-def geometry_key(doc) -> str:
+def blend_dir() -> str | None:
+    """Ordner der Blender-Datei: relative Pfade (Dichtebild) gelten von dort aus."""
+    return str(Path(bpy.data.filepath).parent) if bpy.data.filepath else None
+
+
+def _density_stamp(doc, base_dir) -> list:
+    """Pfad und Änderungszeit des Dichtebilds: ein neu gespeichertes Bild baut neu."""
+    if not doc.points.density_image:
+        return []
+    path = voronoi3d.density.resolve_path(doc.points.density_image, base_dir)
+    try:
+        return [str(path), path.stat().st_mtime_ns]
+    except OSError:
+        return [str(path), None]
+
+
+def geometry_key(doc, base_dir=None) -> str:
     """Alles, was die Form der Platten bestimmt (nicht Farbe, Material, Licht, Kamera)."""
     d = doc.to_dict()
     shape = ("solid", "cells", "point_scale", "web_mm", "corner_radius_mm", "hole_share",
@@ -69,14 +85,19 @@ def geometry_key(doc) -> str:
         "stack": {k: d["stack"][k] for k in ("spacing_mm", "thickness_mm")},
         "layers": [{k: layer[k] for k in shape} for layer in d["layers"]],
         "size_mm": list(doc.output.size_mm),
+        "density": _density_stamp(doc, base_dir),
     }, sort_keys=True)
 
 
-def geometry(doc):
-    """Geometrie des Dokuments, aus dem Zwischenspeicher, wenn sich die Form nicht änderte."""
-    key = geometry_key(doc)
+def geometry(doc, base_dir=None):
+    """Geometrie des Dokuments, aus dem Zwischenspeicher, wenn sich die Form nicht änderte.
+
+    ``base_dir``: Ordner für relative Pfade; Standard ist der Ordner der Blender-Datei.
+    """
+    base_dir = base_dir if base_dir is not None else blend_dir()
+    key = geometry_key(doc, base_dir)
     if _cache["key"] != key:
-        _cache["geo"] = voronoi3d.build_geometry(doc)
+        _cache["geo"] = voronoi3d.build_geometry(doc, base_dir=base_dir)
         _cache["key"] = key
     return _cache["geo"]
 
@@ -271,10 +292,10 @@ def apply_materials(doc, objects: list) -> None:
 
 
 def setup_scene(doc, scene=None, percentage: int = 100, samples: int | None = None,
-                use_gpu: bool | None = True):
+                use_gpu: bool | None = True, base_dir=None):
     """Baut die komplette Szene aus einem Dokument; gibt die Geometrie zurück."""
     scene = scene or bpy.context.scene
-    geo = geometry(doc)
+    geo = geometry(doc, base_dir)
     objects = build_layers(doc, scene, geo)
     apply_materials(doc, objects)
     frame = build_frame(scene, geo, doc)
@@ -300,7 +321,8 @@ def describe(doc, geo) -> str:
 
 
 def export_document(doc, directory: str | Path, scene=None, percentage: int = 100,
-                    samples: int | None = None, use_gpu: bool = True) -> dict[str, Path]:
+                    samples: int | None = None, use_gpu: bool = True,
+                    base_dir=None) -> dict[str, Path]:
     """Rendert das Bild in Druckgröße und schreibt Bild, Parameter und Vorschau.
 
     ``percentage`` und ``samples`` sind nur für schnelle Probeläufe gedacht; das
@@ -313,7 +335,8 @@ def export_document(doc, directory: str | Path, scene=None, percentage: int = 10
         paths.pop(key)
     Path(directory).mkdir(parents=True, exist_ok=True)
 
-    setup_scene(doc, scene, percentage=percentage, samples=samples, use_gpu=use_gpu)
+    setup_scene(doc, scene, percentage=percentage, samples=samples, use_gpu=use_gpu,
+                base_dir=base_dir)
     common.render_still(scene, paths["image"])
 
     voronoi3d.save_document(doc, paths["params"])
@@ -329,11 +352,12 @@ def export_document(doc, directory: str | Path, scene=None, percentage: int = 10
     return paths
 
 
-def export_vector_files(doc, directory: str | Path, fmt: str = "both") -> list[Path]:
+def export_vector_files(doc, directory: str | Path, fmt: str = "both",
+                        base_dir=None) -> list[Path]:
     """SVG/PDF (eine Datei oder eine je Ebene) und JSON mit gemeinsamem Dateinamen."""
     doc = voronoi3d.stamp(doc)
     paths = voronoi3d.export_paths(doc, directory)
-    geo = geometry(doc)
+    geo = geometry(doc, base_dir)
     kinds = ("svg", "pdf") if fmt == "both" else (fmt,)
     written = []
     for kind in kinds:

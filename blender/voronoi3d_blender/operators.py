@@ -182,7 +182,11 @@ class VORONOI3D_OT_export(bpy.types.Operator):
         except ERRORS as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
-        paths = voronoi_scene.export_document(doc, _export_dir(s), context.scene)
+        try:
+            paths = voronoi_scene.export_document(doc, _export_dir(s), context.scene)
+        except ERRORS as exc:  # z. B. Dichtebild nicht gefunden
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
         live.refresh(context, force=True)  # wieder die Vorschau-Auflösung
         self.report({"INFO"}, f"Exportiert: {paths['image']}")
         return {"FINISHED"}
@@ -200,7 +204,11 @@ class VORONOI3D_OT_export_vector(bpy.types.Operator):
         except ERRORS as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
-        written = voronoi_scene.export_vector_files(doc, _export_dir(s), s.vector_format)
+        try:
+            written = voronoi_scene.export_vector_files(doc, _export_dir(s), s.vector_format)
+        except ERRORS as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
         self.report({"INFO"}, "Exportiert: " + ", ".join(p.name for p in written))
         return {"FINISHED"}
 

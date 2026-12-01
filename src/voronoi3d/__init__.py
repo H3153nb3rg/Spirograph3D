@@ -10,6 +10,7 @@ Kern ``printcore``), Geometrie nur mit numpy, damit alles im Python von Blender 
 
 from ._version import __version__
 from .cells import clip, hole, inset, round_corners, voronoi_cells
+from .density import DensityMap, load_density, read_png_gray
 from .export import write_obj
 from .layers import LayerOutline, Sheet, build_outlines
 from .params import (
@@ -51,6 +52,7 @@ __all__ = [
     "BackgroundParams",
     "CameraParams",
     "CellsParams",
+    "DensityMap",
     "Geometry",
     "LayerGeometry",
     "LayerOutline",
@@ -76,8 +78,10 @@ __all__ = [
     "from_json",
     "hole",
     "inset",
+    "load_density",
     "load_document",
     "plate_mesh",
+    "read_png_gray",
     "read_png_parameters",
     "read_tiff_parameters",
     "round_corners",
