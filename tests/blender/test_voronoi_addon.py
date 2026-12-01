@@ -108,6 +108,8 @@ def test_settings_roundtrip_matches_file_format(settings):
     changed.layers[2].material = "felt"
     changed.layers[2].roughness = 0.7  # nicht der Standard des Materials
     changed.layers[3].cells = "split"
+    changed.layers[1].hole_choice = "own"
+    changed.layers[2].shift_mm = [6.5, -3.0]
     changed.stack.bevel_mm = 0.0
     changed.vector.style = "cut"
     changed.output.paper = "custom"
@@ -115,6 +117,18 @@ def test_settings_roundtrip_matches_file_format(settings):
     with live.suspended():
         document_to_settings(changed, settings)
     assert settings_to_document(settings).to_dict() == changed.to_dict()
+
+
+def test_shift_rebuilds_only_that_layer_shape(settings):
+    obj = bpy.data.objects[vscene.layer_name(2)]
+    key = obj.data["voronoi3d_geometry"]
+    settings.layers[2].shift_mm = (5.0, 0.0)
+    assert settings.last_error == ""
+    assert obj.data["voronoi3d_geometry"] != key
+    doc = settings_to_document(settings)
+    assert doc.layers[2].shift_mm == [5.0, 0.0]
+    settings.layers[2].cells = "split"
+    assert "layers[2].shift_mm" in settings.last_error
 
 
 def test_material_change_sets_typical_values(settings):

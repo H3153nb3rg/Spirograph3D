@@ -81,6 +81,9 @@ def test_missing_sections_get_voronoi_defaults():
     "patch, message",
     [
         ({"layers": [{}, {"web_mm": -1}]}, "layers[1].web_mm"),
+        ({"layers": [{}, {"hole_choice": "x"}]}, "layers[1].hole_choice"),
+        ({"layers": [{}, {"shift_mm": [1]}]}, "layers[1].shift_mm"),
+        ({"layers": [{}, {"cells": "split", "shift_mm": [1, 0]}]}, "layers[1].shift_mm"),
         ({"layers": [{}, {"farbe": "#fff"}]}, "layers[1]: unbekannte Schlüssel"),
         ({"layers": [{"cells": "split"}]}, "layers[0].cells"),
         ({"layers": [{}, {"hole_share": 0.5, "web_mm": 0}]}, "layers[1].web_mm"),
@@ -143,6 +146,51 @@ def test_base_layers_share_cells_and_hole_choice_grows_with_share():
     chosen_low = {k for k, h in enumerate(low.holes) if h is not None}
     chosen_high = {k for k, h in enumerate(high.holes) if h is not None}
     assert chosen_low <= chosen_high and len(chosen_high) > len(chosen_low)
+
+
+def test_own_hole_choice_picks_other_cells():
+    doc = small_doc()
+    for lp in doc.layers[1:3]:
+        lp.hole_share, lp.web_mm = 0.5, 2.0
+    doc.layers[2].hole_choice = "own"
+    _, outlines = v.build_outlines(doc)
+    a, b = outlines[1], outlines[2]
+    assert a.cells is b.cells  # gleiche Zellen, ...
+    chosen_a = {k for k, h in enumerate(a.holes) if h is not None}
+    chosen_b = {k for k, h in enumerate(b.holes) if h is not None}
+    assert chosen_a != chosen_b  # ... aber andere Löcher
+
+
+def test_shifted_layer_moves_the_same_holes():
+    doc = small_doc()
+    doc.cells.margin_mm = 0.0
+    for lp in doc.layers[1:3]:
+        lp.hole_share, lp.web_mm = 1.0, 2.0
+    doc.layers[2].shift_mm = [7.0, -5.0]
+    sheet, outlines = v.build_outlines(doc)
+    a, b = outlines[1], outlines[2]
+    assert sum(area(c) for c in b.cells) == pytest.approx(148 * 210, rel=1e-9)
+    # Löcher weit weg vom Rand: im verschobenen Muster gibt es dasselbe Loch, verschoben
+    centers_b = np.array([h.mean(axis=0) for h in b.holes if h is not None])
+    found = 0
+    for h in a.holes:
+        if h is None:
+            continue
+        c = h.mean(axis=0) + (7.0, -5.0)
+        if 30 < c[0] < sheet.width_mm - 30 and 30 < c[1] < sheet.height_mm - 30:
+            assert np.linalg.norm(centers_b - c, axis=1).min() < 1e-6
+            found += 1
+    assert found > 5
+
+
+def test_shifted_pattern_wraps_around():
+    doc = small_doc()
+    doc.layers[1].shift_mm = [148.0, 0.0]  # eine volle Blattbreite: wieder dasselbe Muster
+    _, outlines = v.build_outlines(doc)
+    base = outlines[2].cells
+    assert len(outlines[1].cells) == len(base)
+    for c, d in zip(outlines[1].cells, base):
+        assert np.allclose(c, d)
 
 
 def test_solid_layer_has_no_holes():

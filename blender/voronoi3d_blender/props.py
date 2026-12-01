@@ -93,6 +93,14 @@ class VoronoiLayer(bpy.types.PropertyGroup):
                           description="Radius der abgerundeten Lochecken")
     hole_share: _float("Lochanteil", _layer.hole_share, min=0.0, max=1.0, subtype="FACTOR",
                        description="Anteil der Zellen, die ein Loch werden")
+    hole_choice: EnumProperty(name="Lochauswahl", items=[
+        ("shared", "Wie die anderen", "Dieselben Zellen wie die anderen Grundzellen-Ebenen"),
+        ("own", "Eigene", "Diese Ebene wählt ihre Löcher unabhängig"),
+    ], default=_layer.hole_choice, update=on_change)
+    shift_mm: FloatVectorProperty(name="Versatz mm", size=2, default=tuple(_layer.shift_mm),
+                                  subtype="XYZ", step=100, precision=1, update=on_change,
+                                  description="Verschiebt das Zellmuster dieser Ebene; was über "
+                                              "den Rand geht, kommt gegenüber wieder herein")
     color: _color("Farbe", _layer.color)
     material: EnumProperty(name="Material", items=_items(P.LayerParams.MATERIALS,
                            MATERIAL_LABELS), default=_layer.material,

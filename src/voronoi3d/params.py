@@ -109,6 +109,7 @@ class LayerParams(Section):
 
     section: ClassVar[str] = "layer"
     CELL_SOURCES: ClassVar[tuple] = ("base", "split", "own")
+    HOLE_CHOICES: ClassVar[tuple] = ("shared", "own")
     MATERIALS: ClassVar[tuple] = ("paper", "felt", "matte_plastic", "wood", "metal")
 
     name: str = "Ebene"
@@ -118,6 +119,8 @@ class LayerParams(Section):
     web_mm: float = 3.0  # Stegbreite zwischen zwei Löchern
     corner_radius_mm: float = 3.0  # Abrundung der Löcher
     hole_share: float = 0.8  # Anteil der Zellen, die ein Loch werden
+    hole_choice: str = "shared"  # shared: dieselben Zellen wie andere base-Ebenen, own: eigene
+    shift_mm: list = field(default_factory=lambda: [0.0, 0.0])  # Versatz des Zellmusters x, y
     color: str = "#13315c"
     material: str = "paper"
     roughness: float = 0.85
@@ -136,6 +139,13 @@ class LayerParams(Section):
               "layer.corner_radius_mm", "darf nicht negativ sein")
         check(_number(self.hole_share) and 0 <= self.hole_share <= 1, "layer.hole_share",
               "muss in [0, 1] liegen")
+        check_choice(self.hole_choice, self.HOLE_CHOICES, "layer.hole_choice")
+        check(isinstance(self.shift_mm, (list, tuple)) and len(self.shift_mm) == 2
+              and all(_number(v) for v in self.shift_mm), "layer.shift_mm",
+              "zwei Zahlen [x, y] in mm")
+        self.shift_mm = [float(v) for v in self.shift_mm]
+        check(self.cells != "split" or not any(self.shift_mm), "layer.shift_mm",
+              "geht nicht bei cells split (folgt den Zellen der Ebene darunter)")
         if not self.solid and self.hole_share > 0:
             check(self.web_mm > 0, "layer.web_mm",
                   "muss größer als 0 sein, sonst berühren sich die Löcher")
