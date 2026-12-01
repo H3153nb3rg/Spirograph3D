@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, fields
 from typing import Any, ClassVar
 
 from .epicycles import EpicycleParams
+from .rolling import RollingParams
 
 SCHEMA_VERSION = 1
 
@@ -302,7 +303,7 @@ class SpiroDocument:
     seed: int = 0
     created: str | None = None  # ISO 8601 mit Zeitzone, wird beim Speichern gesetzt
     generator: GeneratorInfo = field(default_factory=GeneratorInfo)
-    geometry: EpicycleParams = field(default_factory=EpicycleParams)
+    geometry: EpicycleParams | RollingParams = field(default_factory=EpicycleParams)
     sampling: SamplingParams = field(default_factory=SamplingParams)
     body: BodyParams = field(default_factory=BodyParams)
     material: MaterialParams = field(default_factory=MaterialParams)
@@ -325,7 +326,15 @@ class SpiroDocument:
     def __post_init__(self) -> None:
         _check(isinstance(self.seed, int), "seed", "muss eine ganze Zahl sein")
         _check(isinstance(self.title, str), "title", "muss ein Text sein")
-        _check(len(self.geometry.circles) > 0, "geometry.circles", "mindestens ein Kreis nötig")
+        g = self.geometry
+        if isinstance(g, EpicycleParams):
+            _check(len(g.circles) > 0, "geometry.circles", "mindestens ein Kreis nötig")
+        elif isinstance(g, RollingParams):
+            if isinstance(g.guide, EpicycleParams):
+                _check(len(g.guide.circles) > 0, "geometry.guide.circles",
+                       "mindestens ein Kreis nötig")
+        else:
+            raise ParameterError(f"geometry: unbekannter Typ {type(g).__name__}")
 
     def to_dict(self) -> dict:
         data: dict[str, Any] = {
@@ -359,7 +368,7 @@ class SpiroDocument:
         _check("geometry" in data, "geometry", "fehlt")
 
         try:
-            geometry = EpicycleParams.from_dict(data["geometry"])
+            geometry = geometry_from_dict(data["geometry"])
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
             raise ParameterError(f"geometry: {exc}") from exc
 
@@ -374,6 +383,20 @@ class SpiroDocument:
         for name, section_cls in cls.SECTIONS.items():
             kwargs[name] = section_cls.from_dict(data.get(name))
         return cls(**kwargs)
+
+
+GEOMETRY_MODES = {"epicycles": EpicycleParams, "rolling": RollingParams}
+
+
+def geometry_from_dict(data: dict):
+    """Geometrie nach ``mode``: epicycles (Modus D) oder rolling (Modus G)."""
+    if not isinstance(data, dict):
+        raise ParameterError("geometry: muss ein Objekt sein")
+    mode = data.get("mode", "epicycles")
+    if mode not in GEOMETRY_MODES:
+        raise ParameterError(f"geometry.mode: {mode!r} ist nicht erlaubt, erlaubt sind "
+                             f"{list(GEOMETRY_MODES)}")
+    return GEOMETRY_MODES[mode].from_dict(data)
 
 
 def migrate(data: dict, version: int) -> dict:

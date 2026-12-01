@@ -14,19 +14,16 @@ from typing import Callable, Union
 
 import numpy as np
 
-from .epicycles import EpicycleParams, closing_period, evaluate
-
 Curve = Callable[[np.ndarray], np.ndarray]
-CurveLike = Union[EpicycleParams, Curve]
+CurveLike = Union[object, Curve]  # Geometrie mit period()/evaluate() oder Funktion
 
 # Obergrenze für Krümmung * Größe, damit Spitzen (Geschwindigkeit 0) nicht alle Punkte schlucken.
 MAX_RELATIVE_CURVATURE = 100.0
 
 
 def _resolve(curve: CurveLike, period: float | None) -> tuple[Curve, float]:
-    if isinstance(curve, EpicycleParams):
-        params = curve
-        return (lambda t: evaluate(params, t)), (period or closing_period(params))
+    if hasattr(curve, "evaluate") and hasattr(curve, "period"):
+        return curve.evaluate, (period or curve.period())
     if period is None:
         raise ValueError("Für eine Kurvenfunktion muss die Periode angegeben werden")
     return curve, period

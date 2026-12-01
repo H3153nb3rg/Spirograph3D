@@ -35,7 +35,15 @@ def refresh(context, force: bool = False) -> bool:
         return True
     spiro_scene.setup_scene(doc, context.scene, points=min(s.preview_points, doc.sampling.points),
                             percentage=s.preview_percent, use_gpu=None)
+    s.info = describe(doc.geometry)
     return True
+
+
+def describe(geometry) -> str:
+    """Kurze Info für das Panel, z. B. Umläufe und Radradius in Modus G."""
+    if isinstance(geometry, spiro3d.RollingParams):
+        return (f"{geometry.loops()} Umläufe, Radradius {geometry.wheel_radius():.4f}")
+    return ""
 
 
 def request_update(context) -> None:

@@ -11,7 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .epicycles import Circle, EpicycleParams, closing_period
+from .epicycles import Circle, EpicycleParams
 from .export import write_obj
 from .params import ParameterError, SpiroDocument
 from .pipeline import build_geometry
@@ -55,8 +55,13 @@ def main(argv: list[str] | None = None) -> int:
         doc = load_document(args.file)
         if args.command == "check":
             w, h = doc.output.pixels
-            print(f"OK: {doc.title!r}, {len(doc.geometry.circles)} Kreise, "
-                  f"Periode {closing_period(doc.geometry):.4f}, "
+            g = doc.geometry
+            if isinstance(g, EpicycleParams):
+                what = f"Modus D, {len(g.circles)} Kreise"
+            else:
+                what = (f"Modus G, {g.turns} Radumdrehungen pro Umlauf, {g.loops()} Umläufe, "
+                        f"Radradius {g.wheel_radius():.4f}")
+            print(f"OK: {doc.title!r}, {what}, Periode {g.period():.4f}, "
                   f"Ausgabe {doc.output.paper} {doc.output.orientation} {w} x {h} px")
             return 0
 

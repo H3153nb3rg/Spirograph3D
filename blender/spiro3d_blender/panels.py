@@ -44,9 +44,7 @@ class SPIRO3D_PT_geometry(_Base, bpy.types.Panel):
     bl_label = "Geometrie"
     bl_parent_id = "SPIRO3D_PT_main"
 
-    def draw(self, context):
-        s = context.scene.spiro3d
-        layout = self.layout
+    def _circle_list(self, layout, s):
         row = layout.row()
         row.template_list("SPIRO3D_UL_circles", "", s, "circles", s, "active_circle", rows=3)
         side = row.column(align=True)
@@ -60,6 +58,36 @@ class SPIRO3D_PT_geometry(_Base, bpy.types.Panel):
             col.prop(c, "phase")
             col.prop(c, "axis")
             col.prop(c, "precession")
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        layout = self.layout
+        layout.prop(s, "geometry_mode", text="")
+        if s.geometry_mode == "epicycles":
+            self._circle_list(layout, s)
+        else:
+            box = layout.box()
+            box.label(text="Führungskurve", icon="CURVE_PATH")
+            box.prop(s, "guide_type", text="")
+            if s.guide_type == "torus_knot":
+                col = box.column(align=True)
+                col.prop(s, "knot_p")
+                col.prop(s, "knot_q")
+                col.prop(s, "knot_major")
+                col.prop(s, "knot_minor")
+            else:
+                self._circle_list(box, s)
+            box = layout.box()
+            box.label(text="Rad", icon="MESH_CIRCLE")
+            col = box.column()
+            col.prop(s, "turns")
+            col.prop(s, "pen")
+            col.prop(s, "wheel_phase")
+            col.prop(s, "wheel_frame")
+            if s.wheel_frame == "parallel":
+                col.prop(s, "wheel_twist")
+            if s.info:
+                col.label(text=s.info, icon="INFO")
         col = layout.column()
         col.prop(s, "points")
         col.prop(s, "curvature_weight")

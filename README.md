@@ -10,6 +10,7 @@ Das Konzept steht im Projekt-Dokument „Konzept: 3D-Spirograph“.
 ```
 src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender)
   epicycles.py      Modus D: Epizykel-Kette, Schließperiode, Hypo-/Epitrochoide
+  rolling.py        Modus G: Rad auf Raumkurve (Torusknoten oder Epizykel-Führung)
   sampling.py       Abtastung nach Bogenlänge und Krümmung
   frames.py         Parallel-Transport- und Frenet-Rahmen für geschlossene Kurven
   mesh.py           Röhre / flaches Band um die Kurve
@@ -70,7 +71,7 @@ Jedes Bild wird durch eine JSON-Datei vollständig beschrieben
 | --- | --- |
 | `schema_version`, `generator`, `created` | Aufbau der Datei, Programmversion und Git-Commit, Zeitpunkt |
 | `title`, `seed` | Name (auch für den Dateinamen), Startwert für alle Zufallsfunktionen |
-| `geometry` | Modus und Kreise der Epizykel-Kette; Frequenzen als Zahl oder Bruch (`"-7/3"`) |
+| `geometry` | `mode: epicycles` (Modus D, Kreise; Frequenzen als Zahl oder Bruch `"-7/3"`) oder `mode: rolling` (Modus G, siehe unten) |
 | `sampling` | Anzahl Punkte, Gewicht der Krümmung |
 | `body` | Röhre oder Band, Radius, Dickenverlauf, Rahmen (parallel/frenet), Verdrillung |
 | `material` | Farbe oder Farbverlauf, Rauheit, Metall, Glas |
@@ -98,6 +99,36 @@ doc.body.radius = 0.02
 geo = build_geometry(doc)                  # geo.points, geo.frames, geo.mesh
 save_document(stamp(doc), "out/rosette-dick.json")   # mit Zeitstempel und Git-Commit
 ```
+
+## Modus G: Rad auf Raumkurve
+
+Ein Rad rollt entlang einer geschlossenen Führungskurve; die Radscheibe steht quer zur
+Kurve, ausgerichtet durch einen Rahmen. Beispiel: [`examples/kleeblatt-spule.json`](examples/kleeblatt-spule.json).
+
+```json
+"geometry": {
+  "mode": "rolling",
+  "guide": {"type": "torus_knot", "p": 2, "q": 3, "major": 1.0, "minor": 0.4},
+  "turns": "91/2",
+  "pen": 0.11,
+  "phase": 0.0,
+  "frame": "parallel",
+  "twist": 0,
+  "guide_samples": 20000
+}
+```
+
+| Wert | Bedeutung |
+| --- | --- |
+| `guide` | Führungskurve: `torus_knot` (p Umläufe um z, q um die Seele, Radien `major`/`minor`) oder `epicycles` mit `circles` wie in Modus D |
+| `turns` | Radumdrehungen pro Umlauf, Zahl oder Bruch a/b; die Kurve schließt sich nach b Umläufen. Entspricht Länge / (2π · Radradius) |
+| `pen` | Abstand des Stifts vom Radmittelpunkt |
+| `phase` | Startwinkel des Rades |
+| `frame` | `parallel` (ruhig, ohne Verdrehung) oder `frenet` (folgt der Krümmung, kann an Wendestellen springen) |
+| `twist` | zusätzliche ganze Drehungen des Rahmens pro Umlauf (nur `parallel`) |
+
+`python -m spiro3d check` zeigt Umläufe und den passenden Radradius an, im Blender-Panel
+steht dieselbe Info unter den Rad-Reglern.
 
 ## Kurzbeispiel
 
@@ -130,7 +161,7 @@ Kamera und rendert auf Knopfdruck das Druckbild. Voraussetzung: Blender 4.2 oder
 **Bauen und installieren**
 
 ```bash
-python scripts/build_addon.py        # -> dist/spiro3d-0.3.0.zip (Add-on mit eingebautem Kern)
+python scripts/build_addon.py        # -> dist/spiro3d-0.4.0.zip (Add-on mit eingebautem Kern)
 ```
 
 In Blender: *Bearbeiten > Einstellungen > Erweiterungen*, oben rechts im Menü
