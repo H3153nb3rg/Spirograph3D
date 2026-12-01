@@ -18,7 +18,9 @@ src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender
   storage.py        JSON speichern/laden, Dateinamen, Parameter im PNG
   pipeline.py       Parameterdatei -> Kurve, Rahmen, Netz
   __main__.py       Kommandozeile (python -m spiro3d ...)
-tests/              pytest
+blender/spiro3d_blender/  Blender-Add-on (Panel, Live-Vorschau, Szene, Export)
+scripts/            build_addon.py (Zip bauen), render.py (Rendern ohne Oberfläche)
+tests/              pytest (tests/blender nur mit bpy)
 examples/           Beispiel-Parameterdateien
 ```
 
@@ -119,8 +121,55 @@ Frequenzen dürfen Brüche sein (`"-7/3"`); die Kurve schließt sich dann nach d
 die `closing_period(params)` liefert. `params.to_dict()` / `EpicycleParams.from_dict()`
 sind die Grundlage für das spätere JSON-Parameterformat.
 
-## Blender
+## Blender-Add-on
 
-Der Kern nutzt nur `numpy`, das in Blender enthalten ist. Das Blender-Add-on (nächster
-Schritt) bindet `src/spiro3d` direkt ein; im virtuellen Environment muss dafür nichts
-installiert werden.
+Das Add-on zeigt alle Parameter in der Seitenleiste des 3D-Viewports (Taste **N**,
+Reiter **Spiro3D**), baut bei jeder Änderung eine Vorschau mit Licht, Schatten und
+Kamera und rendert auf Knopfdruck das Druckbild. Voraussetzung: Blender 4.2 oder neuer.
+
+**Bauen und installieren**
+
+```bash
+python scripts/build_addon.py        # -> dist/spiro3d-0.3.0.zip (Add-on mit eingebautem Kern)
+```
+
+In Blender: *Bearbeiten > Einstellungen > Erweiterungen*, oben rechts im Menü
+*Von Datei installieren…* und das Zip wählen. Der Kern braucht nur `numpy`, das in
+Blender enthalten ist; im Blender-Python muss nichts installiert werden.
+
+**Bedienung**
+
+- *Spiro3D*: Titel, Seed, Live-Vorschau an/aus, Punkte der Vorschau, Laden/Speichern
+  (JSON, oder Parameter aus einem PNG), Beispiel laden.
+- *Geometrie*: Liste der Kreise (Radius, Frequenz als Zahl oder Bruch, Phase, Achse,
+  Präzession), Punkte für den Druck, Krümmungsgewicht.
+- *Körper*, *Material*, *Licht*, *Kamera und Hintergrund*, *Ausgabe*: alle übrigen Werte
+  des Parameterformats.
+- *Ausgabe > Druckbild rendern und speichern*: rendert in voller Größe und schreibt
+  Bild, JSON und JPEG-Vorschau in den Exportordner. Blender ist währenddessen blockiert.
+- F12 rendert ein Probebild in der eingestellten *Vorschau-Render %*-Größe.
+
+Das Add-on legt eigene Objekte in der Sammlung *Spiro3D* an (Netz, Kamera, zwei
+Flächenleuchten, Schattenfänger-Boden). Würfel, Lampe und Kamera der Startdatei werden
+beim ersten Start ausgeblendet. Regler speichern Zahlen mit 32 bit; beim Speichern
+aus der Oberfläche werden sie auf die kürzeste passende Dezimalzahl gerundet.
+
+**Rendern ohne Oberfläche (z. B. auf dem Rechner mit der RTX 4060 Ti)**
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 4.2\blender.exe" -b -P scripts\render.py -- motiv.json --out export
+# Probe: 25 % Größe, 64 Samples
+& "...\blender.exe" -b -P scripts\render.py -- motiv.json --out probe --percent 25 --samples 64
+```
+
+Das Skript nutzt das Add-on aus dem Repository oder, falls kein Repository da ist, die
+installierte Erweiterung. Cycles verwendet automatisch die Grafikkarte (OptiX/CUDA).
+
+**Tests in Blender**
+
+`tests/blender` läuft nur, wenn das Modul `bpy` verfügbar ist (sonst übersprungen):
+
+```bash
+pip install bpy      # Blender als Python-Modul, braucht die passende Python-Version
+pytest tests/blender
+```

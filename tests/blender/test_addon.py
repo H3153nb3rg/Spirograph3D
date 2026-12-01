@@ -1,0 +1,142 @@
+"""Tests des Blender-Add-ons. Laufen nur, wenn das Modul ``bpy`` verfügbar ist.
+
+Ausführen mit dem bpy-Paket von PyPI (passende Python-Version nötig):
+
+    pip install bpy
+    pytest tests/blender
+
+Ohne ``bpy`` werden die Tests übersprungen.
+"""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+bpy = pytest.importorskip("bpy")
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "blender"))
+
+import spiro3d  # noqa: E402
+import spiro3d_blender  # noqa: E402
+from spiro3d_blender import live, operators  # noqa: E402
+from spiro3d_blender import scene as spiro_scene  # noqa: E402
+from spiro3d_blender.convert import document_to_settings, settings_to_document  # noqa: E402
+
+
+@pytest.fixture(scope="module", autouse=True)
+def addon():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    spiro3d_blender.register()
+    yield
+    spiro3d_blender.unregister()
+
+
+@pytest.fixture
+def settings():
+    s = bpy.context.scene.spiro3d
+    operators.load_into_settings(bpy.context, operators.example_document())
+    return s
+
+
+def _vertex_count():
+    return len(bpy.data.objects[spiro_scene.OBJECT_NAME].data.vertices)
+
+
+def test_example_builds_preview_scene(settings):
+    obj = bpy.data.objects.get(spiro_scene.OBJECT_NAME)
+    assert obj is not None
+    assert _vertex_count() == settings.preview_points * settings.segments
+    assert "spiro_t" in obj.data.attributes
+    assert bpy.context.scene.camera.name == spiro_scene.CAMERA_NAME
+    for name in (spiro_scene.KEY_NAME, spiro_scene.FILL_NAME, spiro_scene.FLOOR_NAME):
+        assert name in bpy.data.objects
+    assert bpy.data.objects[spiro_scene.FLOOR_NAME].is_shadow_catcher
+    r = bpy.context.scene.render
+    assert (r.resolution_x, r.resolution_y) == (4961, 7016)
+    assert r.resolution_percentage == settings.preview_percent
+
+
+def test_slider_change_rebuilds_mesh(settings):
+    settings.segments = 6
+    assert _vertex_count() == settings.preview_points * 6
+    settings.preview_points = 500
+    assert _vertex_count() == 500 * 6
+
+
+def test_invalid_fraction_shows_error_and_keeps_mesh(settings):
+    before = _vertex_count()
+    settings.circles[1].freq = "7/0"
+    assert settings.last_error
+    assert _vertex_count() == before
+    settings.circles[1].freq = "-7/3"
+    assert settings.last_error == ""
+
+
+def test_settings_roundtrip_matches_file_format(settings):
+    doc = settings_to_document(settings)
+    reference = operators.example_document()
+    assert doc.to_dict() == reference.to_dict()
+
+    changed = spiro3d.from_json(spiro3d.to_json(doc))
+    changed.body.profile = "band"
+    changed.material.color = "#336699"
+    changed.output.paper = "custom"
+    changed.output.width_mm, changed.output.height_mm = 300.0, 400.0
+    with live.suspended():
+        document_to_settings(changed, settings)
+    assert settings_to_document(settings).to_dict() == changed.to_dict()
+
+
+def test_orthographic_camera_frames_object_with_margin(settings):
+    settings.margin = 0.1
+    cam = bpy.context.scene.camera
+    obj = bpy.data.objects[spiro_scene.OBJECT_NAME]
+    from bpy_extras.object_utils import world_to_camera_view
+
+    step = max(1, _vertex_count() // 2000)
+    co = [obj.matrix_world @ obj.data.vertices[i].co for i in range(0, _vertex_count(), step)]
+    view = np.array([world_to_camera_view(bpy.context.scene, cam, p)[:2] for p in co])
+    assert view.min() >= 0.09 and view.max() <= 0.91
+    # Mindestens eine Seite nutzt den Platz bis zum Rand aus.
+    extent = view.max(axis=0) - view.min(axis=0)
+    assert extent.max() > 0.78
+
+
+def test_load_and_save_operators(settings, tmp_path):
+    path = tmp_path / "motiv.json"
+    assert bpy.ops.spiro3d.save(filepath=str(path)) == {"FINISHED"}
+    saved = spiro3d.load_document(path)
+    assert saved.created and saved.generator.name == "spiro3d"
+
+    saved.title = "Geladen"
+    spiro3d.save_document(saved, path)
+    assert bpy.ops.spiro3d.load(filepath=str(path)) == {"FINISHED"}
+    assert settings.title == "Geladen"
+
+
+@pytest.mark.parametrize("file_kind", ["png8", "tiff16"])
+def test_export_writes_image_params_and_preview(settings, tmp_path, file_kind):
+    doc = settings_to_document(settings)
+    doc.output.file = file_kind
+    doc.output.dpi = 30  # kleines Probebild
+    doc.output.render_samples = 4
+    doc.material.color_mode = "gradient"
+    paths = spiro_scene.export_document(doc, tmp_path, bpy.context.scene, points=1500,
+                                        use_gpu=False)
+    for path in paths.values():
+        assert path.exists() and path.stat().st_size > 0
+    restored = spiro3d.load_document(paths["params"])
+    assert restored.to_dict()["geometry"] == doc.to_dict()["geometry"]
+    if file_kind == "png8":
+        assert spiro3d.load_document(paths["image"]).title == doc.title
+    img = bpy.data.images.load(str(paths["image"]))
+    assert tuple(img.size) == doc.output.pixels
+    bpy.data.images.remove(img)
+
+
+def test_lights_are_invisible_to_camera(settings):
+    for name in (spiro_scene.KEY_NAME, spiro_scene.FILL_NAME):
+        assert bpy.data.objects[name].visible_camera is False

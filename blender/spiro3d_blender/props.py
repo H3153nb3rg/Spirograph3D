@@ -1,0 +1,174 @@
+"""Blender-Eigenschaften: die Parameter als Regler und Felder in der Oberfläche.
+
+Standardwerte und erlaubte Werte kommen aus dem Kern (spiro3d.params), damit es nur
+eine Quelle gibt. Jede Änderung ruft ``on_change`` auf, das die Vorschau neu baut.
+"""
+
+
+import bpy
+from bpy.props import (
+    BoolProperty,
+    CollectionProperty,
+    EnumProperty,
+    FloatProperty,
+    FloatVectorProperty,
+    IntProperty,
+    PointerProperty,
+    StringProperty,
+)
+
+from .core import spiro3d
+
+P = spiro3d  # Kurzname für Standardwerte
+_body, _mat, _light = P.BodyParams(), P.MaterialParams(), P.LightingParams()
+_cam, _bg, _out, _smp = P.CameraParams(), P.BackgroundParams(), P.OutputParams(), P.SamplingParams()
+
+
+def hex_to_rgb(hex_color: str) -> tuple[float, float, float]:
+    return tuple(int(hex_color[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+
+
+def rgb_to_hex(rgb) -> str:
+    return "#" + "".join(f"{round(max(0.0, min(1.0, c)) * 255):02x}" for c in rgb[:3])
+
+
+def _items(values, labels: dict | None = None):
+    labels = labels or {}
+    return [(v, labels.get(v, v), "") for v in values]
+
+
+def on_change(self, context):
+    from . import live  # spät importieren, vermeidet Zyklus
+
+    live.request_update(context)
+
+
+def _float(name, default, **kw):
+    return FloatProperty(name=name, default=default, update=on_change, **kw)
+
+
+def _int(name, default, **kw):
+    return IntProperty(name=name, default=default, update=on_change, **kw)
+
+
+def _color(name, hex_default):
+    return FloatVectorProperty(name=name, subtype="COLOR_GAMMA", size=3, min=0.0, max=1.0,
+                               default=hex_to_rgb(hex_default), update=on_change)
+
+
+class SpiroCircle(bpy.types.PropertyGroup):
+    radius: _float("Radius", 1.0, min=0.0, soft_max=2.0, step=1, precision=4)
+    freq: StringProperty(name="Frequenz", default="1", update=on_change,
+                         description="Ganzzahl oder Bruch, z. B. -7/3")
+    phase: _float("Phase", 0.0, subtype="ANGLE")
+    axis: FloatVectorProperty(name="Achse", size=3, default=(0.0, 0.0, 1.0), subtype="XYZ",
+                              update=on_change, description="Normale der Drehebene")
+    precession: StringProperty(name="Präzession", default="0", update=on_change,
+                               description="Drehung der Ebene um z, Ganzzahl oder Bruch")
+
+
+class SpiroSettings(bpy.types.PropertyGroup):
+    # Allgemein
+    title: StringProperty(name="Titel", default="Rosette", update=on_change)
+    seed: _int("Seed", 0, min=0)
+    live_preview: BoolProperty(name="Live-Vorschau", default=True, update=on_change)
+    preview_points: IntProperty(name="Vorschau-Punkte", default=4000, min=100, soft_max=50000,
+                                update=on_change)
+    preview_percent: IntProperty(name="Vorschau-Render %", default=20, min=1, max=100,
+                                 subtype="PERCENTAGE", update=on_change,
+                                 description="Auflösung für F12-Probebilder")
+    last_error: StringProperty(name="Fehler", default="")
+    export_dir: StringProperty(name="Exportordner", subtype="DIR_PATH", default="//spiro3d_export")
+
+    # Geometrie
+    circles: CollectionProperty(type=SpiroCircle)
+    active_circle: IntProperty(name="Aktiver Kreis", default=0)
+
+    # Abtastung
+    points: _int("Punkte (Druck)", _smp.points, min=3, soft_max=500000)
+    curvature_weight: _float("Krümmungsgewicht", _smp.curvature_weight, min=0.0, soft_max=10.0)
+
+    # Körper
+    profile: EnumProperty(name="Profil", items=_items(P.BodyParams.PROFILES,
+                          {"tube": "Röhre", "band": "Band"}), default=_body.profile,
+                          update=on_change)
+    radius: _float("Radius", _body.radius, min=1e-5, soft_max=0.1, step=0.1, precision=4)
+    radius_mod: EnumProperty(name="Dickenverlauf", items=_items(P.BodyParams.RADIUS_MODS,
+                             {"constant": "Gleichmäßig", "curvature": "Nach Krümmung"}),
+                             default=_body.radius_mod, update=on_change)
+    radius_mod_amount: _float("Stärke", _body.radius_mod_amount, min=0.0, max=0.99)
+    band_aspect: _float("Banddicke", _body.band_aspect, min=0.01, max=1.0)
+    segments: _int("Segmente", _body.segments, min=3, max=64)
+    frame: EnumProperty(name="Rahmen", items=_items(P.BodyParams.FRAMES,
+                        {"parallel": "Parallel-Transport", "frenet": "Frenet"}),
+                        default=_body.frame, update=on_change)
+    twist: _int("Verdrillung", _body.twist, soft_min=-20, soft_max=20)
+
+    # Material
+    color: _color("Farbe", _mat.color)
+    color_mode: EnumProperty(name="Farbmodus", items=_items(P.MaterialParams.COLOR_MODES,
+                             {"solid": "Einfarbig", "gradient": "Verlauf"}),
+                             default=_mat.color_mode, update=on_change)
+    color_end: _color("Endfarbe", _mat.color_end)
+    roughness: _float("Rauheit", _mat.roughness, min=0.0, max=1.0)
+    metallic: _float("Metall", _mat.metallic, min=0.0, max=1.0)
+    transmission: _float("Glas", _mat.transmission, min=0.0, max=1.0)
+
+    # Licht
+    key_azimuth_deg: _float("Richtung", _light.key_azimuth_deg, soft_min=-180, soft_max=360)
+    key_elevation_deg: _float("Höhe", _light.key_elevation_deg, min=-90, max=90)
+    key_size: _float("Größe (Weichheit)", _light.key_size, min=0.01, soft_max=10)
+    key_strength: _float("Stärke", _light.key_strength, min=0.0, soft_max=5)
+    fill_strength: _float("Fülllicht", _light.fill_strength, min=0.0, soft_max=2)
+    ambient_strength: _float("Umgebung", _light.ambient_strength, min=0.0, soft_max=2)
+    shadow_catcher: BoolProperty(name="Schattenfänger", default=_light.shadow_catcher,
+                                 update=on_change)
+
+    # Kamera
+    camera_type: EnumProperty(name="Projektion", items=_items(P.CameraParams.TYPES,
+                              {"orthographic": "Orthografisch", "perspective": "Perspektivisch"}),
+                              default=_cam.type, update=on_change)
+    azimuth_deg: _float("Drehung", _cam.azimuth_deg, soft_min=-180, soft_max=360)
+    elevation_deg: _float("Neigung", _cam.elevation_deg, min=-90, max=90)
+    roll_deg: _float("Rollen", _cam.roll_deg, soft_min=-180, soft_max=180)
+    focal_length_mm: _float("Brennweite", _cam.focal_length_mm, min=1, soft_max=300)
+    margin: _float("Rand", _cam.margin, min=0.0, max=0.45)
+
+    # Hintergrund
+    background_mode: EnumProperty(name="Hintergrund", items=_items(P.BackgroundParams.MODES,
+                                  {"transparent": "Transparent", "color": "Farbe"}),
+                                  default=_bg.mode, update=on_change)
+    background_color: _color("Hintergrundfarbe", _bg.color)
+
+    # Ausgabe
+    paper: EnumProperty(name="Format", items=_items(P.OutputParams.PAPERS,
+                        {"custom": "Eigene Maße"}), default=_out.paper, update=on_change)
+    orientation: EnumProperty(name="Ausrichtung", items=_items(P.OutputParams.ORIENTATIONS,
+                              {"portrait": "Hochformat", "landscape": "Querformat"}),
+                              default=_out.orientation, update=on_change)
+    width_mm: _float("Breite mm", 420.0, min=1.0)
+    height_mm: _float("Höhe mm", 594.0, min=1.0)
+    dpi: _int("dpi", _out.dpi, min=10, max=2400)
+    file: EnumProperty(name="Datei", items=_items(P.OutputParams.FILES,
+                       {"tiff16": "TIFF 16 bit", "png16": "PNG 16 bit", "png8": "PNG 8 bit"}),
+                       default=_out.file, update=on_change)
+    engine: EnumProperty(name="Renderer", items=_items(P.OutputParams.ENGINES,
+                         {"cycles": "Cycles (fotorealistisch)", "eevee": "Eevee (schnell)"}),
+                         default=_out.engine, update=on_change)
+    render_samples: _int("Samples", _out.render_samples, min=1, soft_max=8192)
+    preview_jpeg: BoolProperty(name="JPEG-Vorschau", default=_out.preview_jpeg)
+
+
+CLASSES = (SpiroCircle, SpiroSettings)
+
+
+def register() -> None:
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
+    bpy.types.Scene.spiro3d = PointerProperty(type=SpiroSettings)
+
+
+def unregister() -> None:
+    del bpy.types.Scene.spiro3d
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)
