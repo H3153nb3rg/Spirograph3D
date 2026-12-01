@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 
 from .core import spiro3d
@@ -115,6 +117,12 @@ def settings_to_dict(s) -> dict:
             "draw_end_s": f32(s.anim_draw_end_s),
             "draw_easing": s.anim_draw_easing,
             "draw_speed": s.anim_draw_speed,
+            "morph": s.anim_morph,
+            "morph_to": json.loads(s.anim_morph_to) if s.anim_morph_to.strip() else None,
+            "morph_start_s": f32(s.anim_morph_start_s),
+            "morph_end_s": f32(s.anim_morph_end_s),
+            "morph_easing": s.anim_morph_easing,
+            "morph_return": s.anim_morph_return,
             "engine": s.anim_engine,
             "render_samples": s.anim_render_samples,
             "file": s.anim_file,
@@ -215,3 +223,7 @@ def document_to_settings(doc, s) -> None:
     s.anim_draw_easing, s.anim_draw_speed = a.draw_easing, a.draw_speed
     s.anim_engine, s.anim_render_samples = a.engine, a.render_samples
     s.anim_file, s.anim_quality = a.file, a.quality
+    s.anim_morph, s.anim_morph_return = a.morph, a.morph_return
+    s.anim_morph_to = json.dumps(a.morph_to) if a.morph_to is not None else ""
+    s.anim_morph_start_s, s.anim_morph_end_s = a.morph_start_s, a.morph_end_s
+    s.anim_morph_easing = a.morph_easing

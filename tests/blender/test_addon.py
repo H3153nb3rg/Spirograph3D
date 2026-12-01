@@ -319,3 +319,69 @@ def test_export_video_small(settings, tmp_path, file_kind):
     else:
         data = paths["video"].read_bytes()
         assert len(data) > 500 and b"ftyp" in data[:64]
+
+
+def _morph_settings(settings):
+    target = spiro3d.load_document(ROOT / "examples" / "kleeblatt-spule.json").geometry
+    settings.anim_morph_to = __import__("json").dumps(target.to_dict())
+    settings.anim_morph = True
+    return target
+
+
+@pytest.mark.parametrize("orbit", ["object", "none"])
+def test_morph_rebuilds_mesh_per_frame_and_stays_in_frame(settings, orbit):
+    _morph_settings(settings)
+    doc = settings_to_document(settings)
+    a = doc.animation
+    a.orbit, a.duration_s, a.fps = orbit, 2.0, 10
+    a.morph_start_s, a.morph_end_s, a.morph_easing = 0.0, 1.9, "linear"
+    scene = bpy.context.scene
+    obj = spiro_scene.setup_animation(doc, scene, points=1200, use_gpu=None)
+    assert scene.render.use_lock_interface
+    shapes = []
+    for frame in (1, 10, 20):
+        scene.frame_set(frame)
+        co = np.empty(len(obj.data.vertices) * 3, dtype=np.float32)
+        obj.data.vertices.foreach_get("co", co)
+        shapes.append(co.reshape(-1, 3))
+        _, x0, x1, y0, y1 = _projected_inside(scene, obj)
+        assert 0.0 <= x0 and x1 <= 1.0 and 0.0 <= y0 and y1 <= 1.0
+    assert all(len(s) == len(shapes[0]) for s in shapes)
+    pair = spiro3d.morph_pair(spiro3d.video_document(doc), 1200)
+    end = spiro3d.morph_geometry(doc, pair, 1.0).mesh.vertices
+    np.testing.assert_allclose(shapes[2], end, atol=1e-4)
+    mid = spiro3d.morph_geometry(doc, pair, spiro3d.morph_weight(a, 10)).mesh.vertices
+    np.testing.assert_allclose(shapes[1], mid, atol=1e-4)
+    # Standbild beendet das Morphen
+    live.refresh(bpy.context, force=True)
+    assert spiro_scene.MORPH_KEY not in scene
+    n = len(obj.data.vertices)
+    scene.frame_set(10)
+    assert len(obj.data.vertices) == n
+
+
+def test_morph_operators(settings):
+    start = settings_to_document(settings).geometry.to_dict()
+    assert bpy.ops.spiro3d.morph_target_current() == {"FINISHED"}
+    assert settings.anim_morph and settings_to_document(settings).animation.morph_to == start
+    target = _morph_settings(settings)
+    assert bpy.ops.spiro3d.morph_swap() == {"FINISHED"}
+    doc = settings_to_document(settings)
+    assert doc.geometry.to_dict() == target.to_dict()
+    assert doc.animation.morph_to == start
+
+
+def test_export_video_with_morph(settings, tmp_path):
+    _morph_settings(settings)
+    doc = settings_to_document(settings)
+    a = doc.animation
+    a.width_px, a.height_px, a.fps, a.duration_s, a.file = 64, 36, 10, 1.0, "png"
+    a.morph_start_s, a.morph_end_s = 0.0, 0.2
+    a.orbit = "none"  # nur das Morphen verändert das Bild
+    paths = spiro_scene.export_video(doc, tmp_path, bpy.context.scene, samples=1, points=600,
+                                     use_gpu=False, frame_end=3)
+    frames = sorted(paths["frames"].iterdir())
+    assert len(frames) == 3
+    # Bild 1 (Start) und Bild 3 (Ziel) unterscheiden sich
+    assert frames[0].read_bytes() != frames[2].read_bytes()
+    assert spiro3d.load_document(paths["params"]).animation.morph

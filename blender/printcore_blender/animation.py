@@ -31,16 +31,22 @@ def rotate_z(points: np.ndarray, center: np.ndarray, angle_deg: float) -> np.nda
     return out + center
 
 
-def orbit_fit_points(obj: bpy.types.Object, center: np.ndarray, angles_deg) -> np.ndarray:
-    """Ecken der Figur in allen Lagen, die die Drehung durchläuft (für den Bildausschnitt).
-
-    Dreht sich die Figur um +a, sieht die feste Kamera dasselbe wie eine Kamera, die
-    sich um -a dreht; deshalb reicht in beiden Fällen ein Satz gedrehter Ecken.
-    """
+def object_points(obj: bpy.types.Object) -> np.ndarray:
+    """Ecken des Netzes von ``obj`` als (n, 3)-Feld."""
     n = len(obj.data.vertices)
     co = np.empty(n * 3, dtype=np.float32)
     obj.data.vertices.foreach_get("co", co)
-    co = co.reshape(-1, 3).astype(float)
+    return co.reshape(-1, 3).astype(float)
+
+
+def orbit_fit_points(points, center: np.ndarray, angles_deg) -> np.ndarray:
+    """Ecken der Figur in allen Lagen, die die Drehung durchläuft (für den Bildausschnitt).
+
+    ``points`` sind Ecken (n, 3) oder ein Objekt. Dreht sich die Figur um +a, sieht die
+    feste Kamera dasselbe wie eine Kamera, die sich um -a dreht; deshalb reicht in beiden
+    Fällen ein Satz gedrehter Ecken.
+    """
+    co = object_points(points) if isinstance(points, bpy.types.Object) else np.asarray(points, float)
     if len(co) > FIT_POINTS:
         co = co[np.linspace(0, len(co) - 1, FIT_POINTS).astype(int)]
     angles = np.asarray(angles_deg, dtype=float)

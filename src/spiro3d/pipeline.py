@@ -39,12 +39,22 @@ def build_geometry(doc: SpiroDocument, points: int | None = None) -> Geometry:
 
     ``points`` überschreibt ``sampling.points``, z. B. für eine schnelle Vorschau.
     """
-    s, b = doc.sampling, doc.body
+    s = doc.sampling
     t = adaptive_parameters(
         doc.geometry, points or s.points, curvature_weight=s.curvature_weight,
         oversample=s.oversample,
     )
     curve = doc.geometry.evaluate(t)
+    return geometry_from_curve(doc, t, curve)
+
+
+def geometry_from_curve(doc: SpiroDocument, t: np.ndarray, curve: np.ndarray) -> Geometry:
+    """Rahmen, Dicke und Netz für eine fertig abgetastete geschlossene Kurve.
+
+    ``t`` ist der Kurvenparameter je Punkt (für Farbverläufe), z. B. beim Morphen der
+    Anteil der Bogenlänge.
+    """
+    b = doc.body
     if b.frame == "frenet":
         frames = frenet_frames(curve)
     else:

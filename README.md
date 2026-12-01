@@ -21,6 +21,7 @@ src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender
   export.py         OBJ-Export zum Ansehen ohne Blender
   vector.py         Linie als SVG/PDF, projiziert wie die Kamera
   animation.py      Zeitplan fürs Video: Drehwinkel und gezeichneter Anteil je Bild
+  morph.py          Morphen: zwei Kurven gleich abtasten, ausrichten, überblenden
   params.py         Parameterformat: alle Werte eines Bildes, mit Prüfung (nutzt printcore)
   storage.py        JSON speichern/laden, Parameter in PNG und TIFF (nutzt printcore)
   pipeline.py       Parameterdatei -> Kurve, Rahmen, Netz
@@ -98,7 +99,7 @@ Jedes Bild wird durch eine JSON-Datei vollständig beschrieben
 | `background` | transparent oder Farbe |
 | `output` | Papierformat (A2 bis A5 oder eigene Maße), Ausrichtung, dpi, Dateityp, Render-Samples; `pixels` wird berechnet |
 | `vector` | Linie als SVG/PDF: Strichstärke, Tiefenwirkung, Reihenfolge, Freistellen, Ausdünnen (siehe unten) |
-| `animation` | Video: Größe, Bildrate, Dauer, Drehung von Figur oder Kamera, optional Zeichnen (siehe unten) |
+| `animation` | Video: Größe, Bildrate, Dauer, Drehung von Figur oder Kamera, optional Zeichnen und Morphen (siehe unten) |
 
 Regeln:
 
@@ -210,6 +211,8 @@ Druckbild; nur Bildgröße, Renderer und Samples stehen in `animation`.
   "orbit": "object", "orbit_deg": 360.0, "orbit_easing": "linear",
   "draw": false, "draw_start_s": 0.5, "draw_end_s": 10.0,
   "draw_easing": "smooth", "draw_speed": "pen",
+  "morph": false, "morph_to": null, "morph_start_s": 1.0, "morph_end_s": 9.0,
+  "morph_easing": "smooth", "morph_return": false,
   "engine": "cycles", "render_samples": 128, "file": "mp4", "quality": "high"
 }
 ```
@@ -222,10 +225,20 @@ Druckbild; nur Bildgröße, Renderer und Samples stehen in `animation`.
 | `orbit_easing` | `linear`, `smooth` (sanft an und aus), `ease_out` (sanft aus) |
 | `draw` | die Kurve zeichnet sich selbst, von `draw_start_s` bis `draw_end_s`, danach steht sie |
 | `draw_speed` | `pen`: Tempo des Stifts (in engen Schleifen langsamer), `even`: gleichmäßig nach Länge |
+| `morph`, `morph_to` | die Figur aus `geometry` verwandelt sich in die Figur `morph_to` (eine Geometrie wie `geometry`, Modus D oder G) |
+| `morph_start_s`, `morph_end_s`, `morph_easing` | Zeitraum und Verlauf des Morphens |
+| `morph_return` | hin und zurück im selben Zeitraum, Umkehr in der Mitte; mit voller Drehung eine Schleife |
 | `engine`, `render_samples` | Renderer und Samples für das Video (unabhängig vom Druckbild) |
 | `file`, `quality` | `mp4` (Qualität `high`, `perceptually_lossless`, `medium`) oder `png` (Einzelbilder) |
 
-Der Bildausschnitt bleibt während der Drehung fest und ist so gewählt, dass die Figur in
+Beim Morphen werden beide Kurven mit derselben Punktzahl gleichmäßig nach Länge
+abgetastet; Startpunkt und Richtung der Zielkurve werden so gewählt, dass die Punkte im
+Mittel kurze Wege haben. Jedes Bild ist eine gewichtete Mitte der beiden Kurven, Röhre
+und Rahmen werden für jedes Bild neu gebaut. Körper, Material und Licht gelten für beide
+Figuren. Beispiel: [`examples/rosette-zu-kleeblatt.json`](examples/rosette-zu-kleeblatt.json)
+(12 s, volle Drehung, Rosette zur Kleeblatt-Spule und zurück).
+
+Der Bildausschnitt bleibt während Drehung und Morphen fest und ist so gewählt, dass die Figur in
 jeder Lage mit dem Rand aus `camera.margin` ins Bild passt.
 
 Renderzeit: 12 s bei 30 fps sind 360 Bilder in 4K. Mit Cycles auf der RTX 4060 Ti ist
@@ -341,7 +354,7 @@ Kamera und rendert auf Knopfdruck das Druckbild. Voraussetzung: Blender 4.2 oder
 **Bauen und installieren**
 
 ```bash
-python scripts/build_addon.py        # -> dist/spiro3d-0.6.0.zip, dist/voronoi3d-0.1.0.zip
+python scripts/build_addon.py        # -> dist/spiro3d-0.7.0.zip, dist/voronoi3d-0.1.0.zip
 ```
 
 In Blender: *Bearbeiten > Einstellungen > Erweiterungen*, oben rechts im Menü
@@ -365,6 +378,9 @@ Blender enthalten ist; im Blender-Python muss nichts installiert werden.
   legt die Animation mit den Vorschau-Punkten in die Zeitleiste; mit der Leertaste lässt
   sie sich im Viewport abspielen. Jede Änderung an einem anderen Regler kehrt zum Standbild
   zurück. *Video rendern und speichern* schreibt MP4 oder PNG-Bilder und das JSON.
+  Zum Morphen: Zielfigur einstellen, *Aktuelle Form als Ziel*, dann die Startfigur
+  einstellen; oder das Ziel *Aus Datei* laden. *Start und Ziel tauschen* zeigt die
+  Zielfigur zum Bearbeiten und merkt sich die bisherige als Ziel.
 - F12 rendert ein Probebild in der eingestellten *Vorschau-Render %*-Größe.
 
 Das Add-on legt eigene Objekte in der Sammlung *Spiro3D* an (Netz, Kamera, zwei

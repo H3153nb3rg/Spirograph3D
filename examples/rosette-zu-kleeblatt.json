@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "spiro3d",
+    "version": "0.2.0",
+    "git_commit": "7f32f6c2eed616cd1897af14ff9dc659cb81c82c",
+    "git_dirty": true
+  },
+  "created": null,
+  "title": "Rosette zu Kleeblatt",
+  "seed": 0,
+  "geometry": {
+    "mode": "epicycles",
+    "circles": [
+      {
+        "radius": 1.0,
+        "freq": 1,
+        "phase": 0.0,
+        "axis": [0.0, 0.0, 1.0],
+        "precession": 0
+      },
+      {
+        "radius": 0.42,
+        "freq": "-7/3",
+        "phase": 0.3,
+        "axis": [0.2, 0.0, 1.0],
+        "precession": 0
+      },
+      {
+        "radius": 0.15,
+        "freq": 19,
+        "phase": 1.1,
+        "axis": [1.0, 0.0, 0.3],
+        "precession": "1/5"
+      }
+    ]
+  },
+  "sampling": {
+    "points": 60000,
+    "curvature_weight": 1.0,
+    "oversample": 8
+  },
+  "body": {
+    "profile": "tube",
+    "radius": 0.007,
+    "radius_mod": "constant",
+    "radius_mod_amount": 0.5,
+    "band_aspect": 0.25,
+    "segments": 16,
+    "frame": "parallel",
+    "twist": 0
+  },
+  "material": {
+    "color": "#1d3b5a",
+    "color_mode": "gradient",
+    "color_end": "#c8553d",
+    "roughness": 0.35,
+    "metallic": 0.0,
+    "transmission": 0.0
+  },
+  "lighting": {
+    "preset": "softbox_left",
+    "key_azimuth_deg": 135.0,
+    "key_elevation_deg": 40.0,
+    "key_size": 2.0,
+    "key_strength": 1.0,
+    "fill_strength": 0.3,
+    "ambient_strength": 0.2,
+    "shadow_catcher": true
+  },
+  "camera": {
+    "type": "orthographic",
+    "azimuth_deg": 15.0,
+    "elevation_deg": 30.0,
+    "roll_deg": 0.0,
+    "focal_length_mm": 85.0,
+    "margin": 0.08
+  },
+  "background": {
+    "mode": "color",
+    "color": "#ffffff"
+  },
+  "output": {
+    "paper": "A2",
+    "orientation": "portrait",
+    "width_mm": 420.0,
+    "height_mm": 594.0,
+    "dpi": 360,
+    "file": "tiff16",
+    "engine": "cycles",
+    "render_samples": 1024,
+    "preview_jpeg": true,
+    "pixels": [5953, 8419]
+  },
+  "vector": {
+    "points": 100000,
+    "stroke_mm": 0.3,
+    "depth_width": 0.0,
+    "simplify_mm": 0.02,
+    "pieces": 200,
+    "color_mode": "material",
+    "order": "curve",
+    "halo_mm": 0.0,
+    "background": false
+  },
+  "animation": {
+    "width_px": 3840,
+    "height_px": 2160,
+    "fps": 30,
+    "duration_s": 12.0,
+    "orbit": "object",
+    "orbit_deg": 360.0,
+    "orbit_easing": "linear",
+    "draw": false,
+    "draw_start_s": 0.5,
+    "draw_end_s": 10.0,
+    "draw_easing": "smooth",
+    "draw_speed": "pen",
+    "morph": true,
+    "morph_to": {
+      "mode": "rolling",
+      "guide": {
+        "type": "torus_knot",
+        "p": 2,
+        "q": 3,
+        "major": 1.0,
+        "minor": 0.4
+      },
+      "turns": "91/2",
+      "pen": 0.11,
+      "phase": 0.0,
+      "frame": "parallel",
+      "twist": 0,
+      "guide_samples": 20000
+    },
+    "morph_start_s": 0.5,
+    "morph_end_s": 11.5,
+    "morph_easing": "smooth",
+    "morph_return": true,
+    "engine": "cycles",
+    "render_samples": 128,
+    "file": "mp4",
+    "quality": "high"
+  }
+}

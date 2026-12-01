@@ -1,6 +1,7 @@
 """Operatoren: Buttons der Oberfläche."""
 
 
+import json
 from pathlib import Path
 
 import bpy
@@ -202,6 +203,73 @@ class SPIRO3D_OT_animation_preview(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SPIRO3D_OT_morph_target_current(bpy.types.Operator):
+    bl_idname = "spiro3d.morph_target_current"
+    bl_label = "Aktuelle Form als Ziel"
+    bl_description = (
+        "Merkt sich die jetzige Geometrie als Zielfigur. Danach die Regler auf die "
+        "Startfigur stellen (oder Tauschen)"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        try:
+            doc = settings_to_document(s)
+        except (spiro3d.ParameterError, ValueError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        s.anim_morph_to = json.dumps(doc.geometry.to_dict())
+        s.anim_morph = True
+        self.report({"INFO"}, "Zielfigur gemerkt")
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_morph_target_load(bpy.types.Operator, ImportHelper):
+    bl_idname = "spiro3d.morph_target_load"
+    bl_label = "Zielfigur laden"
+    bl_description = "Nimmt die Geometrie aus einer Parameterdatei (JSON, PNG, TIFF, SVG, PDF) als Ziel"
+    bl_options = {"REGISTER", "UNDO"}
+
+    filter_glob: StringProperty(default="*.json;*.png;*.tif;*.tiff;*.svg;*.pdf",
+                                options={"HIDDEN"})
+
+    def execute(self, context):
+        try:
+            doc = spiro3d.load_document(self.filepath)
+        except (spiro3d.ParameterError, OSError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        s = context.scene.spiro3d
+        s.anim_morph_to = json.dumps(doc.geometry.to_dict())
+        s.anim_morph = True
+        self.report({"INFO"}, f"Zielfigur aus {Path(self.filepath).name}")
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_morph_swap(bpy.types.Operator):
+    bl_idname = "spiro3d.morph_swap"
+    bl_label = "Start und Ziel tauschen"
+    bl_description = "Die Zielfigur wird zur angezeigten Figur und umgekehrt"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        try:
+            doc = settings_to_document(s)
+            target = doc.animation.morph_geometry()
+        except (spiro3d.ParameterError, ValueError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        if target is None:
+            self.report({"ERROR"}, "Noch keine Zielfigur")
+            return {"CANCELLED"}
+        doc.animation.morph_to = doc.geometry.to_dict()
+        doc.geometry = target
+        load_into_settings(context, doc)
+        return {"FINISHED"}
+
+
 class SPIRO3D_OT_export_video(bpy.types.Operator):
     bl_idname = "spiro3d.export_video"
     bl_label = "Video rendern und speichern"
@@ -235,6 +303,9 @@ CLASSES = (
     SPIRO3D_OT_export,
     SPIRO3D_OT_export_vector,
     SPIRO3D_OT_animation_preview,
+    SPIRO3D_OT_morph_target_current,
+    SPIRO3D_OT_morph_target_load,
+    SPIRO3D_OT_morph_swap,
     SPIRO3D_OT_export_video,
 )
 

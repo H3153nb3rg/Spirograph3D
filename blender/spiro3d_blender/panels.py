@@ -221,6 +221,23 @@ class SPIRO3D_PT_vector(_Base, bpy.types.Panel):
         col.operator("spiro3d.export_vector", icon="CURVE_BEZCURVE")
 
 
+def _morph_target_label(s) -> str:
+    """Kurzbeschreibung der Zielfigur für das Panel."""
+    import json
+
+    if not s.anim_morph_to.strip():
+        return "Ziel: noch keins"
+    try:
+        g = json.loads(s.anim_morph_to)
+    except ValueError:
+        return "Ziel: ungültig"
+    if g.get("mode") == "rolling":
+        guide = g.get("guide", {})
+        kind = "Torusknoten" if guide.get("type") == "torus_knot" else "Epizykel-Führung"
+        return f"Ziel: Modus G, {kind}, {g.get('turns')} Umdrehungen"
+    return f"Ziel: Modus D, {len(g.get('circles', []))} Kreise"
+
+
 class SPIRO3D_PT_animation(_Base, bpy.types.Panel):
     bl_label = "Animation (Video)"
     bl_parent_id = "SPIRO3D_PT_main"
@@ -241,6 +258,19 @@ class SPIRO3D_PT_animation(_Base, bpy.types.Panel):
         if s.anim_orbit != "none":
             col.prop(s, "anim_orbit_deg")
             col.prop(s, "anim_orbit_easing")
+        col.separator()
+        col.prop(s, "anim_morph")
+        box = col.box()
+        box.label(text=_morph_target_label(s), icon="SHAPEKEY_DATA")
+        row = box.row(align=True)
+        row.operator("spiro3d.morph_target_current", text="Aktuelle Form als Ziel")
+        row.operator("spiro3d.morph_target_load", text="Aus Datei", icon="FILEBROWSER")
+        box.operator("spiro3d.morph_swap", icon="ARROW_LEFTRIGHT")
+        if s.anim_morph:
+            col.prop(s, "anim_morph_start_s")
+            col.prop(s, "anim_morph_end_s")
+            col.prop(s, "anim_morph_easing")
+            col.prop(s, "anim_morph_return")
         col.separator()
         col.prop(s, "anim_draw")
         if s.anim_draw:

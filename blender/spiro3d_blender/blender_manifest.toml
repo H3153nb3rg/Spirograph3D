@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "spiro3d"
-version = "0.6.0"
+version = "0.7.0"
 name = "Spiro3D"
 tagline = "3D-Spirographen mit Licht und Schatten für den Druck"
 maintainer = "H3153nb3rg"
