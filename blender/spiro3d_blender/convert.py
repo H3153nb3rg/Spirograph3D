@@ -102,6 +102,24 @@ def settings_to_dict(s) -> dict:
         },
         "background": {"mode": s.background_mode, "color": rgb_to_hex(s.background_color)},
         "output": output,
+        "animation": {
+            "width_px": s.anim_width_px,
+            "height_px": s.anim_height_px,
+            "fps": s.anim_fps,
+            "duration_s": f32(s.anim_duration_s),
+            "orbit": s.anim_orbit,
+            "orbit_deg": f32(s.anim_orbit_deg),
+            "orbit_easing": s.anim_orbit_easing,
+            "draw": s.anim_draw,
+            "draw_start_s": f32(s.anim_draw_start_s),
+            "draw_end_s": f32(s.anim_draw_end_s),
+            "draw_easing": s.anim_draw_easing,
+            "draw_speed": s.anim_draw_speed,
+            "engine": s.anim_engine,
+            "render_samples": s.anim_render_samples,
+            "file": s.anim_file,
+            "quality": s.anim_quality,
+        },
         "vector": {
             "points": s.vector_points,
             "stroke_mm": f32(s.vector_stroke_mm),
@@ -188,3 +206,12 @@ def document_to_settings(doc, s) -> None:
     s.vector_points, s.vector_stroke_mm, s.vector_depth_width = v.points, v.stroke_mm, v.depth_width
     s.vector_simplify_mm, s.vector_pieces, s.vector_color_mode = v.simplify_mm, v.pieces, v.color_mode
     s.vector_order, s.vector_halo_mm, s.vector_background = v.order, v.halo_mm, v.background
+
+    a = doc.animation
+    s.anim_width_px, s.anim_height_px, s.anim_fps = a.width_px, a.height_px, a.fps
+    s.anim_duration_s, s.anim_orbit, s.anim_orbit_deg = a.duration_s, a.orbit, a.orbit_deg
+    s.anim_orbit_easing, s.anim_draw = a.orbit_easing, a.draw
+    s.anim_draw_start_s, s.anim_draw_end_s = a.draw_start_s, a.draw_end_s
+    s.anim_draw_easing, s.anim_draw_speed = a.draw_easing, a.draw_speed
+    s.anim_engine, s.anim_render_samples = a.engine, a.render_samples
+    s.anim_file, s.anim_quality = a.file, a.quality

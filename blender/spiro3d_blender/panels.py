@@ -221,6 +221,45 @@ class SPIRO3D_PT_vector(_Base, bpy.types.Panel):
         col.operator("spiro3d.export_vector", icon="CURVE_BEZCURVE")
 
 
+class SPIRO3D_PT_animation(_Base, bpy.types.Panel):
+    bl_label = "Animation (Video)"
+    bl_parent_id = "SPIRO3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        s = context.scene.spiro3d
+        col = self.layout.column()
+        row = col.row(align=True)
+        row.prop(s, "anim_width_px")
+        row.prop(s, "anim_height_px")
+        col.prop(s, "anim_fps")
+        col.prop(s, "anim_duration_s")
+        frames = max(1, round(s.anim_duration_s * s.anim_fps))
+        col.label(text=f"{frames} Bilder", icon="SEQUENCE")
+        col.separator()
+        col.prop(s, "anim_orbit")
+        if s.anim_orbit != "none":
+            col.prop(s, "anim_orbit_deg")
+            col.prop(s, "anim_orbit_easing")
+        col.separator()
+        col.prop(s, "anim_draw")
+        if s.anim_draw:
+            col.prop(s, "anim_draw_start_s")
+            col.prop(s, "anim_draw_end_s")
+            col.prop(s, "anim_draw_easing")
+            col.prop(s, "anim_draw_speed")
+        col.separator()
+        col.prop(s, "anim_engine")
+        col.prop(s, "anim_render_samples")
+        col.prop(s, "anim_file")
+        if s.anim_file == "mp4":
+            col.prop(s, "anim_quality")
+        col.separator()
+        col.operator("spiro3d.animation_preview", icon="PLAY")
+        col.prop(s, "export_dir")
+        col.operator("spiro3d.export_video", icon="RENDER_ANIMATION")
+
+
 CLASSES = (
     SPIRO3D_UL_circles,
     SPIRO3D_PT_main,
@@ -231,6 +270,7 @@ CLASSES = (
     SPIRO3D_PT_camera,
     SPIRO3D_PT_output,
     SPIRO3D_PT_vector,
+    SPIRO3D_PT_animation,
 )
 
 

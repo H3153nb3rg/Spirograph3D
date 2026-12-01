@@ -103,5 +103,22 @@
     "halo_mm": 0.0,
     "background": false
   },
-  "animation": null
+  "animation": {
+    "width_px": 3840,
+    "height_px": 2160,
+    "fps": 30,
+    "duration_s": 12.0,
+    "orbit": "object",
+    "orbit_deg": 360.0,
+    "orbit_easing": "linear",
+    "draw": false,
+    "draw_start_s": 0.5,
+    "draw_end_s": 10.0,
+    "draw_easing": "smooth",
+    "draw_speed": "pen",
+    "engine": "cycles",
+    "render_samples": 128,
+    "file": "mp4",
+    "quality": "high"
+  }
 }

@@ -229,8 +229,13 @@ def apply_world(doc, scene, names: Names) -> None:
 # --------------------------------------------------------------------------- Kamera
 
 
-def apply_camera(doc, scene, names: Names, obj: bpy.types.Object) -> bpy.types.Object:
-    """Kamera aus Blickrichtung; Ausschnitt so, dass das Objekt mit Rand ins Format passt."""
+def apply_camera(doc, scene, names: Names, obj: bpy.types.Object,
+                 fit_points: np.ndarray | None = None) -> bpy.types.Object:
+    """Kamera aus Blickrichtung; Ausschnitt so, dass das Objekt mit Rand ins Format passt.
+
+    ``fit_points`` ersetzt beim orthografischen Einpassen die Ecken des Objekts, z. B. alle
+    Lagen einer drehenden Figur, damit der Ausschnitt für jeden Winkel passt.
+    """
     c = doc.camera
     cam_data = bpy.data.cameras.get(names.camera) or bpy.data.cameras.new(names.camera)
     cam = get_object(scene, names.collection, names.camera, cam_data)
@@ -252,10 +257,13 @@ def apply_camera(doc, scene, names: Names, obj: bpy.types.Object) -> bpy.types.O
         cam.location = target + view_dir * (radius * 10)
         look_at(cam, target, c.roll_deg)
         # Ecken in Kamerakoordinaten projizieren, um den Ausschnitt genau anzupassen.
-        n = len(obj.data.vertices)
-        co = np.empty(n * 3, dtype=np.float32)
-        obj.data.vertices.foreach_get("co", co)
-        co = co.reshape(-1, 3)
+        if fit_points is None:
+            n = len(obj.data.vertices)
+            co = np.empty(n * 3, dtype=np.float32)
+            obj.data.vertices.foreach_get("co", co)
+            co = co.reshape(-1, 3)
+        else:
+            co = np.asarray(fit_points, dtype=float)
         rot = np.array(cam.rotation_quaternion.to_matrix())
         local = (co - np.array(cam.location)) @ rot  # Spalten: x, y der Kamera
         x_min, x_max = local[:, 0].min(), local[:, 0].max()
@@ -332,6 +340,8 @@ def apply_render_settings(doc, scene, percentage: int = 100, samples: int | None
     scene.view_settings.look = "None"
 
     img = r.image_settings
+    if hasattr(img, "media_type"):  # ab Blender 5; nach einem Video wieder Einzelbild
+        img.media_type = "IMAGE"
     if o.file == "tiff16":
         img.file_format = "TIFF"
         img.color_depth = "16"

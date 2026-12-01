@@ -179,6 +179,52 @@ def export_vector_files(doc, directory, fmt: str = "both") -> list:
     return written
 
 
+class SPIRO3D_OT_animation_preview(bpy.types.Operator):
+    bl_idname = "spiro3d.animation_preview"
+    bl_label = "Animation vorbereiten"
+    bl_description = (
+        "Baut die Animation mit den Vorschau-Punkten in die Zeitleiste; mit Leertaste "
+        "abspielen. Jede Änderung an einem Regler kehrt zum Standbild zurück"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        try:
+            doc = settings_to_document(s)
+        except (spiro3d.ParameterError, ValueError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        with live.suspended():
+            spiro_scene.setup_animation(doc, context.scene, points=s.preview_points,
+                                        percentage=s.preview_percent, use_gpu=None)
+        self.report({"INFO"}, f"{doc.animation.frames} Bilder bereit")
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_export_video(bpy.types.Operator):
+    bl_idname = "spiro3d.export_video"
+    bl_label = "Video rendern und speichern"
+    bl_description = (
+        "Rendert alle Bilder in voller Videogröße und schreibt MP4 oder PNG-Bilder und die "
+        "Parameterdatei. Blender ist währenddessen blockiert; lange Videos besser mit "
+        "scripts/render.py --video ohne Oberfläche rendern"
+    )
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        try:
+            doc = settings_to_document(s)
+        except (spiro3d.ParameterError, ValueError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        directory = Path(bpy.path.abspath(s.export_dir or "//spiro3d_export"))
+        with live.suspended():
+            paths = spiro_scene.export_video(doc, directory, context.scene)
+        self.report({"INFO"}, "Exportiert: " + ", ".join(p.name for p in paths.values()))
+        return {"FINISHED"}
+
+
 CLASSES = (
     SPIRO3D_OT_example,
     SPIRO3D_OT_refresh,
@@ -188,6 +234,8 @@ CLASSES = (
     SPIRO3D_OT_save,
     SPIRO3D_OT_export,
     SPIRO3D_OT_export_vector,
+    SPIRO3D_OT_animation_preview,
+    SPIRO3D_OT_export_video,
 )
 
 

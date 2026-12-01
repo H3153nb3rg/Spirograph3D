@@ -135,6 +135,70 @@ class VectorParams(_Section):
 
 
 @dataclass
+class AnimationParams(_Section):
+    """Video: Drehung der fertigen Figur oder Kamerafahrt, optional zeichnet sich die Kurve.
+
+    ``orbit``: ``object`` dreht die Figur um die senkrechte Achse durch ihre Mitte (Licht
+    und Kamera stehen, Schatten wandern), ``camera`` fährt die Kamera um die Figur (Licht
+    steht), ``none`` ohne Drehung. ``orbit_deg`` ist der Winkel über das ganze Video; bei
+    360 und ``linear`` läuft das Video nahtlos als Schleife.
+
+    Zeichnen: Zeiten in Sekunden ab Videobeginn. Vor ``draw_start_s`` ist nichts zu sehen,
+    nach ``draw_end_s`` steht die fertige Kurve bis zum Ende. Morphen folgt später.
+    """
+
+    section: ClassVar[str] = "animation"
+    EASINGS: ClassVar[tuple] = ("linear", "smooth", "ease_out")
+    ORBITS: ClassVar[tuple] = ("object", "camera", "none")
+    SPEEDS: ClassVar[tuple] = ("pen", "even")
+    FILES: ClassVar[tuple] = ("mp4", "png")
+    QUALITIES: ClassVar[tuple] = ("high", "perceptually_lossless", "medium")
+
+    width_px: int = 3840  # 4K UHD
+    height_px: int = 2160
+    fps: int = 30
+    duration_s: float = 12.0
+    orbit: str = "object"
+    orbit_deg: float = 360.0  # positiv: gegen den Uhrzeigersinn von oben gesehen
+    orbit_easing: str = "linear"
+    draw: bool = False  # True: die Kurve zeichnet sich selbst
+    draw_start_s: float = 0.5
+    draw_end_s: float = 10.0
+    draw_easing: str = "smooth"  # linear, smooth (langsam an und aus), ease_out (langsam aus)
+    draw_speed: str = "pen"  # pen: Tempo wie der Stift (Kurvenparameter), even: gleichmäßig nach Länge
+    engine: str = "cycles"
+    render_samples: int = 128
+    file: str = "mp4"  # mp4 (H.264) oder png (Einzelbilder)
+    quality: str = "high"
+
+    def validate(self) -> None:
+        for name in ("width_px", "height_px"):
+            value = getattr(self, name)
+            _check(isinstance(value, int) and 16 <= value <= 8192 and value % 2 == 0,
+                   f"animation.{name}", "gerade ganze Zahl in [16, 8192]")
+        _check(isinstance(self.fps, int) and 1 <= self.fps <= 120, "animation.fps",
+               "ganze Zahl in [1, 120]")
+        _check(self.duration_s > 0, "animation.duration_s", "muss größer als 0 sein")
+        _check_choice(self.orbit, self.ORBITS, "animation.orbit")
+        _check_choice(self.orbit_easing, self.EASINGS, "animation.orbit_easing")
+        _check(isinstance(self.draw, bool), "animation.draw", "true oder false")
+        _check(0 <= self.draw_start_s < self.draw_end_s, "animation.draw_end_s",
+               "muss größer als draw_start_s sein, beide nicht negativ")
+        _check_choice(self.draw_easing, self.EASINGS, "animation.draw_easing")
+        _check_choice(self.draw_speed, self.SPEEDS, "animation.draw_speed")
+        _check_choice(self.engine, OutputParams.ENGINES, "animation.engine")
+        _check(isinstance(self.render_samples, int) and self.render_samples >= 1,
+               "animation.render_samples", "mindestens 1")
+        _check_choice(self.file, self.FILES, "animation.file")
+        _check_choice(self.quality, self.QUALITIES, "animation.quality")
+
+    @property
+    def frames(self) -> int:
+        """Anzahl Bilder, mindestens 1."""
+        return max(1, round(self.duration_s * self.fps))
+
+
+@dataclass
 class SpiroDocument:
     """Vollständige Beschreibung eines Bildes."""
 
@@ -151,7 +215,7 @@ class SpiroDocument:
     background: BackgroundParams = field(default_factory=BackgroundParams)
     output: OutputParams = field(default_factory=OutputParams)
     vector: VectorParams = field(default_factory=VectorParams)
-    animation: dict | None = None  # Platzhalter für die Animationsstufe
+    animation: AnimationParams = field(default_factory=AnimationParams)
 
     SECTIONS: ClassVar[dict] = {
         "sampling": SamplingParams,
@@ -162,6 +226,7 @@ class SpiroDocument:
         "background": BackgroundParams,
         "output": OutputParams,
         "vector": VectorParams,
+        "animation": AnimationParams,
     }
 
     def __post_init__(self) -> None:
@@ -188,7 +253,6 @@ class SpiroDocument:
         }
         for name in self.SECTIONS:
             data[name] = getattr(self, name).to_dict()
-        data["animation"] = self.animation
         return data
 
     @classmethod
@@ -202,7 +266,7 @@ class SpiroDocument:
                f"{version!r} wird nicht unterstützt (dieses Programm kennt bis {SCHEMA_VERSION})")
         data = migrate(data, version)
 
-        known = {"generator", "created", "title", "seed", "geometry", "animation", *cls.SECTIONS}
+        known = {"generator", "created", "title", "seed", "geometry", *cls.SECTIONS}
         unknown = sorted(set(data) - known)
         if unknown:
             raise ParameterError(f"unbekannte Schlüssel {unknown}")
@@ -219,7 +283,6 @@ class SpiroDocument:
             "title": data.get("title", "Ohne Titel"),
             "seed": data.get("seed", 0),
             "geometry": geometry,
-            "animation": data.get("animation"),
         }
         for name, section_cls in cls.SECTIONS.items():
             kwargs[name] = section_cls.from_dict(data.get(name))

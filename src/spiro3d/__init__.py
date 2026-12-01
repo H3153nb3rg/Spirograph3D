@@ -40,6 +40,7 @@ from .params import (
     ParameterError,
     SamplingParams,
     SpiroDocument,
+    AnimationParams,
     VectorParams,
     geometry_from_dict,
 )
@@ -59,9 +60,28 @@ from .storage import (
     stamp,
     to_json,
 )
+from .animation import (
+    angle_table,
+    orbit_angle,
+    arc_fraction,
+    draw_progress,
+    ease,
+    progress_table,
+    video_document,
+    video_paths,
+)
 from .vector import build_drawing, camera_axes, project, simplify, write_vector
 
 __all__ = [
+    "AnimationParams",
+    "angle_table",
+    "orbit_angle",
+    "arc_fraction",
+    "draw_progress",
+    "ease",
+    "progress_table",
+    "video_document",
+    "video_paths",
     "SCHEMA_VERSION",
     "BackgroundParams",
     "BodyParams",

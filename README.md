@@ -20,6 +20,7 @@ src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender
   mesh.py           Röhre / flaches Band um die Kurve
   export.py         OBJ-Export zum Ansehen ohne Blender
   vector.py         Linie als SVG/PDF, projiziert wie die Kamera
+  animation.py      Zeitplan fürs Video: Drehwinkel und gezeichneter Anteil je Bild
   params.py         Parameterformat: alle Werte eines Bildes, mit Prüfung (nutzt printcore)
   storage.py        JSON speichern/laden, Parameter in PNG und TIFF (nutzt printcore)
   pipeline.py       Parameterdatei -> Kurve, Rahmen, Netz
@@ -34,7 +35,7 @@ src/voronoi3d/      Voronoi-Schichten: perforierte Platten übereinander (nur nu
   __main__.py       Kommandozeile (python -m voronoi3d ...)
 blender/spiro3d_blender/  Blender-Add-on Spiro3D (Panel, Live-Vorschau, Szene, Export)
 blender/voronoi3d_blender/ Blender-Add-on Voronoi3D (Ebenenliste, Materialien, Export)
-blender/printcore_blender/ gemeinsame Blender-Teile: Licht, Boden, Welt, Kamera, Render
+blender/printcore_blender/ gemeinsame Blender-Teile: Licht, Boden, Welt, Kamera, Render, Video
 scripts/            build_addon.py (Zip bauen), render.py (Rendern ohne Oberfläche)
 tests/              pytest (tests/blender nur mit bpy)
 examples/           Beispiel-Parameterdateien
@@ -97,7 +98,7 @@ Jedes Bild wird durch eine JSON-Datei vollständig beschrieben
 | `background` | transparent oder Farbe |
 | `output` | Papierformat (A2 bis A5 oder eigene Maße), Ausrichtung, dpi, Dateityp, Render-Samples; `pixels` wird berechnet |
 | `vector` | Linie als SVG/PDF: Strichstärke, Tiefenwirkung, Reihenfolge, Freistellen, Ausdünnen (siehe unten) |
-| `animation` | Platzhalter für die Animationsstufe |
+| `animation` | Video: Größe, Bildrate, Dauer, Drehung von Figur oder Kamera, optional Zeichnen (siehe unten) |
 
 Regeln:
 
@@ -194,6 +195,46 @@ from spiro3d import load_document, write_vector
 doc = load_document("examples/kleeblatt-spule.json")
 doc.vector.order, doc.vector.halo_mm = "depth", 0.6
 write_vector(doc, "out/spule.pdf")      # Endung bestimmt das Format
+```
+
+## Animation (Video)
+
+Die fertige Figur dreht sich, oder die Kamera fährt um sie herum. Auf Wunsch zeichnet
+sich die Kurve dabei selbst. Ausgabe ist ein MP4 (H.264) in 4K oder eine Folge von
+PNG-Bildern. Licht, Material, Blickrichtung und Rand kommen aus dem Dokument wie beim
+Druckbild; nur Bildgröße, Renderer und Samples stehen in `animation`.
+
+```json
+"animation": {
+  "width_px": 3840, "height_px": 2160, "fps": 30, "duration_s": 12.0,
+  "orbit": "object", "orbit_deg": 360.0, "orbit_easing": "linear",
+  "draw": false, "draw_start_s": 0.5, "draw_end_s": 10.0,
+  "draw_easing": "smooth", "draw_speed": "pen",
+  "engine": "cycles", "render_samples": 128, "file": "mp4", "quality": "high"
+}
+```
+
+| Wert | Bedeutung |
+| --- | --- |
+| `width_px`, `height_px`, `fps`, `duration_s` | Videogröße (gerade Zahlen), Bildrate, Länge in Sekunden |
+| `orbit` | `object`: die Figur dreht sich um die senkrechte Achse durch ihre Mitte, Licht und Kamera stehen, die Schatten wandern. `camera`: die Kamera fährt um die Figur, das Licht steht. `none`: keine Drehung |
+| `orbit_deg` | Winkel über das ganze Video. 360 mit `linear` ergibt eine nahtlose Schleife |
+| `orbit_easing` | `linear`, `smooth` (sanft an und aus), `ease_out` (sanft aus) |
+| `draw` | die Kurve zeichnet sich selbst, von `draw_start_s` bis `draw_end_s`, danach steht sie |
+| `draw_speed` | `pen`: Tempo des Stifts (in engen Schleifen langsamer), `even`: gleichmäßig nach Länge |
+| `engine`, `render_samples` | Renderer und Samples für das Video (unabhängig vom Druckbild) |
+| `file`, `quality` | `mp4` (Qualität `high`, `perceptually_lossless`, `medium`) oder `png` (Einzelbilder) |
+
+Der Bildausschnitt bleibt während der Drehung fest und ist so gewählt, dass die Figur in
+jeder Lage mit dem Rand aus `camera.margin` ins Bild passt.
+
+Renderzeit: 12 s bei 30 fps sind 360 Bilder in 4K. Mit Cycles auf der RTX 4060 Ti ist
+grob mit einigen Sekunden je Bild zu rechnen; Eevee ist deutlich schneller. Lange Videos
+am besten ohne Oberfläche rendern (siehe unten, `--video`), vorher eine kleine Probe:
+
+```powershell
+& "...\blender.exe" -b -P scripts\render.py -- motiv.json --out probe --video --percent 25 --samples 16 --frames 60
+& "...\blender.exe" -b -P scripts\render.py -- motiv.json --out video --video
 ```
 
 ## Kurzbeispiel
@@ -300,7 +341,7 @@ Kamera und rendert auf Knopfdruck das Druckbild. Voraussetzung: Blender 4.2 oder
 **Bauen und installieren**
 
 ```bash
-python scripts/build_addon.py        # -> dist/spiro3d-0.5.0.zip, dist/voronoi3d-0.1.0.zip
+python scripts/build_addon.py        # -> dist/spiro3d-0.6.0.zip, dist/voronoi3d-0.1.0.zip
 ```
 
 In Blender: *Bearbeiten > Einstellungen > Erweiterungen*, oben rechts im Menü
@@ -320,6 +361,10 @@ Blender enthalten ist; im Blender-Python muss nichts installiert werden.
 - *Vektor (SVG/PDF) > Vektor exportieren*: schreibt SVG, PDF oder beides und das JSON
   in den Exportordner, mit demselben Dateinamen wie das Druckbild. Die Regler dieses
   Bereichs ändern die 3D-Vorschau nicht.
+- *Animation (Video)*: Größe, Dauer, Drehung, Zeichnen, Renderer. *Animation vorbereiten*
+  legt die Animation mit den Vorschau-Punkten in die Zeitleiste; mit der Leertaste lässt
+  sie sich im Viewport abspielen. Jede Änderung an einem anderen Regler kehrt zum Standbild
+  zurück. *Video rendern und speichern* schreibt MP4 oder PNG-Bilder und das JSON.
 - F12 rendert ein Probebild in der eingestellten *Vorschau-Render %*-Größe.
 
 Das Add-on legt eigene Objekte in der Sammlung *Spiro3D* an (Netz, Kamera, zwei

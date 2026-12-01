@@ -5,6 +5,8 @@ Für Spiro3D- und Voronoi3D-Dateien; welcher Generator gilt, steht in der Datei
 
     blender -b -P scripts/render.py -- motiv.json --out export
     blender -b -P scripts/render.py -- motiv.json --out probe --percent 25 --samples 64
+    blender -b -P scripts/render.py -- motiv.json --out video --video          # Animation (Spiro3D)
+    blender -b -P scripts/render.py -- motiv.json --out probe --video --percent 25 --samples 16 --frames 48
 
 Unter Windows heißt Blender meist
 "C:\\Program Files\\Blender Foundation\\Blender 4.2\\blender.exe".
@@ -65,6 +67,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--samples", type=int, help="Render-Samples überschreiben (Probe)")
     parser.add_argument("--points", type=int, help="Kurvenpunkte überschreiben (Probe, nur Spiro3D)")
     parser.add_argument("--cpu", action="store_true", help="Grafikkarte nicht benutzen")
+    parser.add_argument("--video", action="store_true",
+                        help="Video nach Abschnitt animation statt Druckbild (nur Spiro3D)")
+    parser.add_argument("--frames", type=int, help="nur die ersten N Bilder des Videos (Probe)")
     args = parser.parse_args(argv)
 
     import bpy
@@ -76,8 +81,16 @@ def main(argv: list[str]) -> int:
     # Relative Pfade in der Datei (Dichtebild) gelten vom Ordner der Parameterdatei aus.
     options = ({"points": args.points} if generator == "spiro3d"
                else {"base_dir": args.params.resolve().parent})
-    paths = scene.export_document(doc, args.out, bpy.context.scene, percentage=args.percent,
-                                  samples=args.samples, use_gpu=not args.cpu, **options)
+    if args.video:
+        if generator != "spiro3d":
+            raise SystemExit("--video gibt es bisher nur für Spiro3D")
+        paths = scene.export_video(doc, args.out, bpy.context.scene, percentage=args.percent,
+                                   samples=args.samples, use_gpu=not args.cpu,
+                                   frame_end=args.frames, **options)
+    else:
+        paths = scene.export_document(doc, args.out, bpy.context.scene,
+                                      percentage=args.percent, samples=args.samples,
+                                      use_gpu=not args.cpu, **options)
     for kind, path in paths.items():
         print(f"{kind}: {path}")
     return 0

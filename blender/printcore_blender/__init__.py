@@ -3,6 +3,6 @@
 Kein eigenes Add-on: Spiro3D und Voronoi3D bringen dieses Paket im Zip mit.
 """
 
-from . import scene
+from . import animation, scene
 
-__all__ = ["scene"]
+__all__ = ["animation", "scene"]
