@@ -1,0 +1,15 @@
+schema_version = "1.0.0"
+
+id = "voronoi3d"
+version = "0.1.0"
+name = "Voronoi3D"
+tagline = "Voronoi-Schichten mit Licht und Schatten für den Druck"
+maintainer = "H3153nb3rg"
+type = "add-on"
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Bilder und Parameterdateien exportieren und laden"

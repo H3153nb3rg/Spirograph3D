@@ -86,14 +86,17 @@ class StackParams(Section):
 
     section: ClassVar[str] = "stack"
 
-    spacing_mm: float = 4.0  # Luft zwischen zwei Platten; bestimmt die Schattenlänge
+    spacing_mm: float = 2.0  # Luft zwischen zwei Platten; bestimmt die Schattenlänge
     thickness_mm: float = 1.0  # Dicke jeder Platte
+    bevel_mm: float = 0.15  # Kantenfase (nur im Render), fängt Licht an den Lochrändern
 
     def validate(self) -> None:
         check(_number(self.spacing_mm) and self.spacing_mm >= 0, "stack.spacing_mm",
               "darf nicht negativ sein")
         check(_number(self.thickness_mm) and self.thickness_mm > 0, "stack.thickness_mm",
               "muss größer als 0 sein")
+        check(_number(self.bevel_mm) and 0 <= self.bevel_mm <= self.thickness_mm / 2,
+              "stack.bevel_mm", "muss zwischen 0 und der halben Plattendicke liegen")
 
     def z_bottom(self, index: int) -> float:
         """Unterkante der Ebene ``index`` (0 = unten)."""
@@ -147,6 +150,17 @@ class LayerParams(Section):
         return not self.solid and self.hole_share > 0
 
 
+# Typische Werte je Material: (roughness, metallic, subsurface). Die Oberfläche setzt sie,
+# wenn man das Material einer Ebene wechselt; in der Datei stehen immer die Einzelwerte.
+MATERIAL_PRESETS = {
+    "paper": (0.85, 0.0, 0.05),
+    "felt": (1.0, 0.0, 0.0),
+    "matte_plastic": (0.5, 0.0, 0.0),
+    "wood": (0.6, 0.0, 0.0),
+    "metal": (0.3, 1.0, 0.0),
+}
+
+
 def _layer_from_dict(data: Any, index: int) -> LayerParams:
     """Wie ``LayerParams.from_dict``, Fehler aber mit Pfad ``layers[i]``."""
     if not isinstance(data, dict):
@@ -198,7 +212,7 @@ def default_layers() -> list[LayerParams]:
 def default_lighting() -> LightingParams:
     # Licht von oben links, flach genug für deutliche Schatten; kein Schattenfänger,
     # die Grundplatte ist der Boden.
-    return LightingParams(key_azimuth_deg=135.0, key_elevation_deg=35.0, key_size=0.3,
+    return LightingParams(key_azimuth_deg=135.0, key_elevation_deg=45.0, key_size=0.3,
                           key_strength=1.0, fill_strength=0.15, ambient_strength=0.15,
                           shadow_catcher=False)
 

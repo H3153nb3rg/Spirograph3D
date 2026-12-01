@@ -13,6 +13,7 @@ from .cells import clip, hole, inset, round_corners, voronoi_cells
 from .export import write_obj
 from .layers import LayerOutline, Sheet, build_outlines
 from .params import (
+    MATERIAL_PRESETS,
     SCHEMA_VERSION,
     BackgroundParams,
     CameraParams,
@@ -45,6 +46,7 @@ from .storage import (
 from .vector import write_vector
 
 __all__ = [
+    "MATERIAL_PRESETS",
     "SCHEMA_VERSION",
     "BackgroundParams",
     "CameraParams",

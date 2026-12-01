@@ -1,6 +1,6 @@
 """Szenenteile, die alle Generatoren gleich aufbauen: Licht, Boden, Welt, Kamera, Render.
 
-Jeder Generator (Spiro3D, später Voronoi3D) baut seine Objekte selbst und ruft für
+Jeder Generator (Spiro3D, Voronoi3D) baut seine Objekte selbst und ruft für
 den Rest diese Funktionen auf. Die Namen der angelegten Objekte beginnen mit dem
 Präfix des Generators, z. B. ``Spiro3D Kamera``; so können mehrere Generatoren in
 derselben Blender-Datei nebeneinander liegen.
@@ -123,10 +123,12 @@ def object_z_min(obj: bpy.types.Object) -> float:
 # --------------------------------------------------------------------------- Licht, Boden, Welt
 
 
-def _area_light(scene, names: Names, name: str) -> bpy.types.Object:
+def _light(scene, names: Names, name: str, kind: str = "AREA") -> bpy.types.Object:
     light = bpy.data.lights.get(name)
-    if light is None or light.type != "AREA":
-        light = bpy.data.lights.new(name, "AREA")
+    if light is None or light.type != kind:
+        if light is not None:
+            light.name = name + " (alt)"  # Typwechsel: neuen Datenblock anlegen
+        light = bpy.data.lights.new(name, kind)
     obj = get_object(scene, names.collection, name, light)
     # Leuchte selbst nicht im Bild zeigen, nur ihr Licht (Cycles).
     if hasattr(obj, "visible_camera"):
@@ -134,24 +136,48 @@ def _area_light(scene, names: Names, name: str) -> bpy.types.Object:
     return obj
 
 
-def apply_lighting(doc, scene, names: Names, center: np.ndarray, radius: float) -> None:
+def _area_light(scene, names: Names, name: str) -> bpy.types.Object:
+    return _light(scene, names, name, "AREA")
+
+
+def sun_strength(key_strength: float) -> float:
+    """Sonnenstärke (W/m²): bei Stärke 1 wird eine weiße, matte Fläche, die senkrecht
+    zum Licht steht, gerade weiß (Lambert: Strahldichte = Albedo · E / pi)."""
+    return key_strength * math.pi
+
+
+def apply_lighting(doc, scene, names: Names, center: np.ndarray, radius: float,
+                   parallel: bool = False) -> None:
+    """Haupt- und Fülllicht aus ``doc.lighting``.
+
+    ``parallel=False``: Flächenleuchten im Abstand 5 r (Spiro3D, Objekt im Raum).
+    ``parallel=True``: Sonnen mit parallelem Licht, gleich hell und gleiche Schattenlänge
+    auf dem ganzen Blatt (Voronoi3D, flaches Bild). ``key_size`` bestimmt in beiden Fällen
+    gleich die Weichheit: Winkeldurchmesser ``key_size / 5`` (Bogenmaß).
+    """
     lt = doc.lighting
     target = Vector(center.tolist())
     distance = 5.0 * radius
+    kind = "SUN" if parallel else "AREA"
 
-    key = _area_light(scene, names, names.key)
+    key = _light(scene, names, names.key, kind)
     key.location = target + direction(lt.key_azimuth_deg, lt.key_elevation_deg) * distance
     look_at(key, target)
-    key.data.shape = "DISK"
-    key.data.size = lt.key_size * radius
-    key.data.energy = lt.key_strength * KEY_BASE_WATT * radius**2
-
-    fill = _area_light(scene, names, names.fill)
+    fill = _light(scene, names, names.fill, kind)
     fill.location = target + direction(lt.key_azimuth_deg + 150.0, 20.0) * distance
     look_at(fill, target)
-    fill.data.shape = "DISK"
-    fill.data.size = 2.0 * lt.key_size * radius
-    fill.data.energy = lt.fill_strength * key.data.energy
+    if parallel:
+        key.data.angle = lt.key_size / 5.0
+        key.data.energy = sun_strength(lt.key_strength)
+        fill.data.angle = 2.0 * lt.key_size / 5.0
+        fill.data.energy = lt.fill_strength * key.data.energy
+    else:
+        key.data.shape = "DISK"
+        key.data.size = lt.key_size * radius
+        key.data.energy = lt.key_strength * KEY_BASE_WATT * radius**2
+        fill.data.shape = "DISK"
+        fill.data.size = 2.0 * lt.key_size * radius
+        fill.data.energy = lt.fill_strength * key.data.energy
     fill.hide_render = fill.hide_viewport = lt.fill_strength == 0
 
 

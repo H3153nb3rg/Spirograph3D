@@ -32,7 +32,8 @@ src/voronoi3d/      Voronoi-Schichten: perforierte Platten übereinander (nur nu
   plate.py          Platte mit Löchern -> Netz (Ober-, Unterseite, Wände)
   vector.py         Ebenen als SVG/PDF (Flächen oder Schnittkonturen)
   __main__.py       Kommandozeile (python -m voronoi3d ...)
-blender/spiro3d_blender/  Blender-Add-on (Panel, Live-Vorschau, Szene, Export)
+blender/spiro3d_blender/  Blender-Add-on Spiro3D (Panel, Live-Vorschau, Szene, Export)
+blender/voronoi3d_blender/ Blender-Add-on Voronoi3D (Ebenenliste, Materialien, Export)
 blender/printcore_blender/ gemeinsame Blender-Teile: Licht, Boden, Welt, Kamera, Render
 scripts/            build_addon.py (Zip bauen), render.py (Rendern ohne Oberfläche)
 tests/              pytest (tests/blender nur mit bpy)
@@ -237,7 +238,7 @@ python -m voronoi3d pdf out/ozean.json
 | --- | --- |
 | `points` | `distribution` (`poisson`, `random`, `jitter_grid`), `min_distance_mm` (Zellgröße), `relax` (Lloyd-Schritte) |
 | `cells` | `margin_mm` (Rand ohne Löcher), `edge_holes` (`clip` oder `drop`), `min_hole_area_mm2`, `segment_mm` (Feinheit der Rundungen) |
-| `stack` | `spacing_mm` (Luft zwischen zwei Platten), `thickness_mm` |
+| `stack` | `spacing_mm` (Luft zwischen zwei Platten), `thickness_mm`, `bevel_mm` (Kantenfase, nur im Render) |
 | `layers` | Liste von unten nach oben, jede Ebene mit allen Werten, siehe unten |
 | `lighting`, `camera`, `background`, `output` | wie spiro3d; Standard hier: Kamera senkrecht von oben, kein Schattenfänger |
 | `vector` | `style` (`fill` oder `cut`), `stroke_mm`, `one_file_per_layer` |
@@ -253,10 +254,30 @@ python -m voronoi3d pdf out/ozean.json
 | `color`, `material`, `roughness`, `metallic`, `subsurface` | Aussehen (Material-Presets: `paper`, `felt`, `matte_plastic`, `wood`, `metal`) |
 
 Der Schatten einer Kante fällt um (Abstand + Dicke) / tan(Lichthöhe) neben die Kante;
-`check` zeigt den Wert an. Die Blender-Seite (Panel, Live-Vorschau, Render) folgt in
-einem eigenen Schritt.
+`check` zeigt den Wert an.
+
+**In Blender** (Add-on Voronoi3D, Reiter **Voronoi3D** in der Seitenleiste): gleiche
+Bedienung wie Spiro3D, dazu eine Ebenenliste (oberste Ebene oben) mit Hinzufügen
+(Kopie der aktiven Ebene), Entfernen und Verschieben, und ein Knopf für einen neuen
+Seed. Wechselt man das Material einer Ebene, übernimmt sie dessen typische Rauheit,
+Metall- und Streuwerte; danach lassen sich alle drei frei ändern.
+
+- Je Ebene entsteht ein Objekt *Voronoi3D Ebene 01* … (01 unten) mit eigenem Material:
+  Principled BSDF in der Ebenenfarbe, je Material eine feine Oberfläche (Papierfasern,
+  Filz mit Sheen, Holzmaserung, fein gekörntes Metall, glatter Kunststoff).
+- Das Licht ist parallel (zwei Sonnen): Helligkeit und Schattenlänge sind auf dem
+  ganzen Blatt gleich. `key_size` bestimmt wie bei Spiro3D die Weichheit,
+  `key_strength` 1 macht eine weiße Fläche, die senkrecht zum Licht steht, gerade weiß.
+- Die Kamera zeigt von oben genau das Blatt; Einheit in Blender ist der Meter.
+- Nur Formänderungen (Punkte, Zellen, Stapel, Stege, Rundungen, Lochanteil, Format)
+  berechnen die Platten neu, bei A2 einige Sekunden. Farbe, Material, Licht und Kamera
+  ändern sich sofort.
 
 ## Blender-Add-on
+
+Es gibt zwei Add-ons, Spiro3D und Voronoi3D; sie lassen sich nebeneinander installieren
+und folgen demselben Aufbau. Dieser Abschnitt beschreibt Spiro3D, die Unterschiede von
+Voronoi3D stehen oben unter „Voronoi-Schichten“.
 
 Das Add-on zeigt alle Parameter in der Seitenleiste des 3D-Viewports (Taste **N**,
 Reiter **Spiro3D**), baut bei jeder Änderung eine Vorschau mit Licht, Schatten und
@@ -265,7 +286,7 @@ Kamera und rendert auf Knopfdruck das Druckbild. Voraussetzung: Blender 4.2 oder
 **Bauen und installieren**
 
 ```bash
-python scripts/build_addon.py        # -> dist/spiro3d-0.5.0.zip (Add-on mit eingebautem Kern)
+python scripts/build_addon.py        # -> dist/spiro3d-0.5.0.zip, dist/voronoi3d-0.1.0.zip
 ```
 
 In Blender: *Bearbeiten > Einstellungen > Erweiterungen*, oben rechts im Menü
@@ -300,7 +321,8 @@ aus der Oberfläche werden sie auf die kürzeste passende Dezimalzahl gerundet.
 & "...\blender.exe" -b -P scripts\render.py -- motiv.json --out probe --percent 25 --samples 64
 ```
 
-Das Skript nutzt das Add-on aus dem Repository oder, falls kein Repository da ist, die
+Das Skript erkennt am Eintrag `generator` der Datei, ob sie zu Spiro3D oder Voronoi3D
+gehört, und nutzt das Add-on aus dem Repository oder, falls kein Repository da ist, die
 installierte Erweiterung. Cycles verwendet automatisch die Grafikkarte (OptiX/CUDA).
 
 **Tests in Blender**
