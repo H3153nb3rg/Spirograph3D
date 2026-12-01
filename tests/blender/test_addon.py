@@ -19,6 +19,7 @@ bpy = pytest.importorskip("bpy")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "blender"))
 
+import printcore  # noqa: E402
 import spiro3d  # noqa: E402
 import spiro3d_blender  # noqa: E402
 from spiro3d_blender import live, operators  # noqa: E402
@@ -130,8 +131,11 @@ def test_export_writes_image_params_and_preview(settings, tmp_path, file_kind):
         assert path.exists() and path.stat().st_size > 0
     restored = spiro3d.load_document(paths["params"])
     assert restored.to_dict()["geometry"] == doc.to_dict()["geometry"]
-    if file_kind == "png8":
-        assert spiro3d.load_document(paths["image"]).title == doc.title
+    # Die Parameter stehen auch im Bild selbst (PNG: iTXt, TIFF: ImageDescription).
+    assert spiro3d.load_document(paths["image"]).to_dict()["geometry"] == \
+        doc.to_dict()["geometry"]
+    if file_kind == "tiff16":
+        assert printcore.read_tiff_dpi(paths["image"]) == (30, 30)
     img = bpy.data.images.load(str(paths["image"]))
     assert tuple(img.size) == doc.output.pixels
     bpy.data.images.remove(img)

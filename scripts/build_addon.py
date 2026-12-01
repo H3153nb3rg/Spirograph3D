@@ -2,7 +2,8 @@
 
     python scripts/build_addon.py            # -> dist/spiro3d-<version>.zip
 
-Das Zip enthält das Add-on und den Geometrie-Kern als Unterpaket ``spiro3d``.
+Das Zip enthält das Add-on, den Geometrie-Kern ``spiro3d`` und die gemeinsamen Teile
+``printcore`` und ``printcore_blender`` als Unterpakete.
 Installation in Blender: Bearbeiten > Einstellungen > Erweiterungen > Menü (Pfeil
 oben rechts) > Von Datei installieren.
 """
@@ -17,6 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "blender" / "spiro3d_blender"
 CORE = ROOT / "src" / "spiro3d"
+# Weitere Unterpakete im Zip: gemeinsamer Kern und gemeinsame Blender-Teile.
+SHARED = [ROOT / "src" / "printcore", ROOT / "blender" / "printcore_blender"]
 
 
 def _files(base: Path):
@@ -37,6 +40,9 @@ def build(out_dir: Path = ROOT / "dist") -> Path:
             if path.name == "__main__.py":
                 continue  # Kommandozeile wird im Add-on nicht gebraucht
             zf.write(path, ("spiro3d" / path.relative_to(CORE)).as_posix())
+        for package in SHARED:
+            for path in _files(package):
+                zf.write(path, (package.name / path.relative_to(package)).as_posix())
     return target
 
 
