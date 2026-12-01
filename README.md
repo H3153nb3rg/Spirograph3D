@@ -24,6 +24,14 @@ src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender
   storage.py        JSON speichern/laden, Parameter in PNG und TIFF (nutzt printcore)
   pipeline.py       Parameterdatei -> Kurve, Rahmen, Netz
   __main__.py       Kommandozeile (python -m spiro3d ...)
+src/voronoi3d/      Voronoi-Schichten: perforierte Platten übereinander (nur numpy)
+  params.py         Parameterformat (Punkte, Zellen, Stapel, Ebenen; nutzt printcore)
+  points.py         Poisson-Disk, Zufall, Raster mit Versatz, Lloyd-Glättung
+  cells.py          Voronoi über Halbebenen, Einrücken, abgerundete Löcher
+  layers.py         Zellen und Löcher je Ebene (base, split, own)
+  plate.py          Platte mit Löchern -> Netz (Ober-, Unterseite, Wände)
+  vector.py         Ebenen als SVG/PDF (Flächen oder Schnittkonturen)
+  __main__.py       Kommandozeile (python -m voronoi3d ...)
 blender/spiro3d_blender/  Blender-Add-on (Panel, Live-Vorschau, Szene, Export)
 blender/printcore_blender/ gemeinsame Blender-Teile: Licht, Boden, Welt, Kamera, Render
 scripts/            build_addon.py (Zip bauen), render.py (Rendern ohne Oberfläche)
@@ -208,6 +216,45 @@ write_obj("rosette.obj", mesh.vertices, mesh.faces)
 Frequenzen dürfen Brüche sein (`"-7/3"`); die Kurve schließt sich dann nach der Periode,
 die `closing_period(params)` liefert. `params.to_dict()` / `EpicycleParams.from_dict()`
 sind die Grundlage für das spätere JSON-Parameterformat.
+
+## Voronoi-Schichten (voronoi3d)
+
+Zweiter Generator: 4 bis 12 dünne Platten liegen übereinander, ihre Löcher entstehen
+aus Voronoi-Zellen. Licht von schräg oben wirft die Kanten jeder Platte als Schatten
+auf die Ebenen darunter. Parameterformat, Speichern und Parameter in den Bilddateien
+folgen denselben Regeln wie spiro3d (gemeinsamer Kern `printcore`). Längen in mm auf
+dem Blatt. Beispiel: [`examples/voronoi-ozean.json`](examples/voronoi-ozean.json).
+
+```bash
+python -m voronoi3d new out/ozean.json            # Beispiel mit allen Standardwerten
+python -m voronoi3d check out/ozean.json --cells  # prüfen, Zellen und Löcher je Ebene
+python -m voronoi3d obj out/ozean.json            # Platten als OBJ (mm)
+python -m voronoi3d svg out/ozean.json            # Ebenen als SVG, Parameter eingebettet
+python -m voronoi3d pdf out/ozean.json
+```
+
+| Gruppe | Inhalt |
+| --- | --- |
+| `points` | `distribution` (`poisson`, `random`, `jitter_grid`), `min_distance_mm` (Zellgröße), `relax` (Lloyd-Schritte) |
+| `cells` | `margin_mm` (Rand ohne Löcher), `edge_holes` (`clip` oder `drop`), `min_hole_area_mm2`, `segment_mm` (Feinheit der Rundungen) |
+| `stack` | `spacing_mm` (Luft zwischen zwei Platten), `thickness_mm` |
+| `layers` | Liste von unten nach oben, jede Ebene mit allen Werten, siehe unten |
+| `lighting`, `camera`, `background`, `output` | wie spiro3d; Standard hier: Kamera senkrecht von oben, kein Schattenfänger |
+| `vector` | `style` (`fill` oder `cut`), `stroke_mm`, `one_file_per_layer` |
+
+| Ebene | Bedeutung |
+| --- | --- |
+| `solid` | geschlossene Platte ohne Löcher (z. B. Grund) |
+| `cells` | `base`: Zellen der Grundverteilung, `split`: Zellen der Ebene darunter feiner geteilt, `own`: eigene Verteilung |
+| `point_scale` | bei `split`/`own`: Punktabstand relativ zu `points.min_distance_mm` |
+| `web_mm` | Stegbreite zwischen zwei Löchern |
+| `corner_radius_mm` | Abrundung der Löcher |
+| `hole_share` | Anteil der Zellen, die ein Loch werden; bei `base` wählt ein höherer Anteil dieselben Zellen und weitere |
+| `color`, `material`, `roughness`, `metallic`, `subsurface` | Aussehen (Material-Presets: `paper`, `felt`, `matte_plastic`, `wood`, `metal`) |
+
+Der Schatten einer Kante fällt um (Abstand + Dicke) / tan(Lichthöhe) neben die Kante;
+`check` zeigt den Wert an. Die Blender-Seite (Panel, Live-Vorschau, Render) folgt in
+einem eigenen Schritt.
 
 ## Blender-Add-on
 
