@@ -172,3 +172,42 @@ def test_rolling_mode_from_panel_and_file(settings, tmp_path):
     # Zurück zu Modus D: die Kreisliste ist noch da.
     settings.geometry_mode = "epicycles"
     assert settings.last_error == ""
+
+
+@pytest.mark.parametrize("camera_type", ["orthographic", "perspective"])
+def test_vector_projection_matches_blender_camera(settings, camera_type):
+    from bpy_extras.object_utils import world_to_camera_view
+    from mathutils import Vector
+
+    settings.camera_type = camera_type
+    settings.azimuth_deg, settings.elevation_deg, settings.roll_deg = 40.0, 25.0, 12.0
+    live.refresh(bpy.context, force=True)
+    doc = settings_to_document(settings)
+    geo = spiro3d.build_geometry(doc, points=settings.preview_points)
+    proj = spiro3d.project(doc, geo.points, pad=doc.body.radius)
+    w, h = proj.page_mm
+    scene = bpy.context.scene
+    cam = scene.camera
+    idx = np.arange(0, len(geo.points), 97)
+    blender = np.array([world_to_camera_view(scene, cam, Vector(geo.points[i].tolist()))[:2]
+                        for i in idx])
+    ours = np.stack([proj.xy[idx, 0] / w, 1.0 - proj.xy[idx, 1] / h], axis=1)
+    # Blender passt am Netz ein, wir an Kurve plus Radius: kleine Abweichung erlaubt.
+    assert np.abs(blender - ours).max() < 0.01
+
+
+def test_vector_settings_roundtrip_and_export(settings, tmp_path):
+    settings.vector_stroke_mm = 0.5
+    settings.vector_order = "depth"
+    settings.vector_points = 3000
+    doc = settings_to_document(settings)
+    assert doc.vector.stroke_mm == 0.5 and doc.vector.order == "depth"
+    written = operators.export_vector_files(doc, tmp_path, "both")
+    assert sorted(p.suffix for p in written) == [".json", ".pdf", ".svg"]
+    for p in written:
+        assert spiro3d.load_document(p).vector.order == "depth"
+    settings.export_dir = str(tmp_path / "op")
+    assert bpy.ops.spiro3d.export_vector() == {"FINISHED"}
+    assert len(list((tmp_path / "op").glob("*.svg"))) == 1
+    document_to_settings(spiro3d.load_document(written[0]), settings)
+    assert settings.vector_stroke_mm == pytest.approx(0.5)

@@ -92,10 +92,10 @@ class SPIRO3D_OT_circle_remove(bpy.types.Operator):
 class SPIRO3D_OT_load(bpy.types.Operator, ImportHelper):
     bl_idname = "spiro3d.load"
     bl_label = "Parameter laden"
-    bl_description = "Lädt eine Parameterdatei (.json) oder die Parameter aus einem PNG"
+    bl_description = "Lädt eine Parameterdatei (.json) oder die Parameter aus PNG, SVG oder PDF"
     bl_options = {"REGISTER", "UNDO"}
 
-    filter_glob: StringProperty(default="*.json;*.png", options={"HIDDEN"})
+    filter_glob: StringProperty(default="*.json;*.png;*.svg;*.pdf", options={"HIDDEN"})
 
     def execute(self, context):
         try:
@@ -150,6 +150,35 @@ class SPIRO3D_OT_export(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SPIRO3D_OT_export_vector(bpy.types.Operator):
+    bl_idname = "spiro3d.export_vector"
+    bl_label = "Vektor exportieren"
+    bl_description = "Schreibt die Linie als SVG und/oder PDF mit eingebetteten Parametern und das JSON"
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        try:
+            doc = settings_to_document(s)
+        except (spiro3d.ParameterError, ValueError) as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        directory = Path(bpy.path.abspath(s.export_dir or "//spiro3d_export"))
+        written = export_vector_files(doc, directory, s.vector_format)
+        self.report({"INFO"}, "Exportiert: " + ", ".join(p.name for p in written))
+        return {"FINISHED"}
+
+
+def export_vector_files(doc, directory, fmt: str = "both") -> list:
+    """SVG/PDF und JSON mit gemeinsamem Dateinamen in ``directory``."""
+    doc = spiro3d.stamp(doc)
+    paths = spiro3d.export_paths(doc, directory)
+    drawing = spiro3d.build_drawing(doc)
+    kinds = ("svg", "pdf") if fmt == "both" else (fmt,)
+    written = [spiro3d.write_vector(doc, paths[k], drawing=drawing) for k in kinds]
+    written.append(spiro3d.save_document(doc, paths["params"]))
+    return written
+
+
 CLASSES = (
     SPIRO3D_OT_example,
     SPIRO3D_OT_refresh,
@@ -158,6 +187,7 @@ CLASSES = (
     SPIRO3D_OT_load,
     SPIRO3D_OT_save,
     SPIRO3D_OT_export,
+    SPIRO3D_OT_export_vector,
 )
 
 

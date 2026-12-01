@@ -442,6 +442,8 @@ def export_document(doc, directory: str | Path, scene=None, percentage: int = 10
     scene = scene or bpy.context.scene
     doc = spiro3d.stamp(doc)
     paths = spiro3d.export_paths(doc, directory)
+    for key in ("svg", "pdf"):  # Vektordateien schreibt ein eigener Knopf
+        paths.pop(key)
     Path(directory).mkdir(parents=True, exist_ok=True)
 
     setup_scene(doc, scene, points=points, percentage=percentage, samples=samples,

@@ -2,6 +2,8 @@
 
     python -m spiro3d check motiv.json            # Datei prüfen, Zusammenfassung zeigen
     python -m spiro3d obj motiv.json [-o x.obj]   # Netz als OBJ schreiben
+    python -m spiro3d svg motiv.json [-o x.svg]   # Linie als SVG (Parameter eingebettet)
+    python -m spiro3d pdf motiv.json [-o x.pdf]   # Linie als PDF (Parameter eingebettet)
     python -m spiro3d new motiv.json              # Beispieldatei mit allen Standardwerten anlegen
 """
 
@@ -16,6 +18,7 @@ from .export import write_obj
 from .params import ParameterError, SpiroDocument
 from .pipeline import build_geometry
 from .storage import load_document, save_document, stamp
+from .vector import build_drawing, write_vector
 
 
 def example_document() -> SpiroDocument:
@@ -42,6 +45,11 @@ def main(argv: list[str] | None = None) -> int:
     p_obj.add_argument("file", type=Path)
     p_obj.add_argument("-o", "--out", type=Path)
     p_obj.add_argument("--points", type=int, help="überschreibt sampling.points")
+    for fmt in ("svg", "pdf"):
+        p_vec = sub.add_parser(fmt, help=f"Linie als {fmt.upper()} schreiben")
+        p_vec.add_argument("file", type=Path)
+        p_vec.add_argument("-o", "--out", type=Path)
+        p_vec.add_argument("--points", type=int, help="überschreibt sampling.points")
     p_new = sub.add_parser("new", help="Beispieldatei anlegen")
     p_new.add_argument("file", type=Path)
     args = parser.parse_args(argv)
@@ -63,6 +71,15 @@ def main(argv: list[str] | None = None) -> int:
                         f"Radradius {g.wheel_radius():.4f}")
             print(f"OK: {doc.title!r}, {what}, Periode {g.period():.4f}, "
                   f"Ausgabe {doc.output.paper} {doc.output.orientation} {w} x {h} px")
+            return 0
+
+        if args.command in ("svg", "pdf"):
+            out = args.out or args.file.with_suffix("." + args.command)
+            drawing = build_drawing(doc, points=args.points)
+            write_vector(stamp(doc), out, drawing=drawing)
+            n = sum(len(s.xy) for s in drawing.strokes if not s.halo)
+            w, h = drawing.page_mm
+            print(f"{n} Linienpunkte, Seite {w:g} x {h:g} mm -> {out}")
             return 0
 
         geo = build_geometry(doc, points=args.points)

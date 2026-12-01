@@ -15,6 +15,7 @@ src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender
   frames.py         Parallel-Transport- und Frenet-Rahmen für geschlossene Kurven
   mesh.py           Röhre / flaches Band um die Kurve
   export.py         OBJ-Export zum Ansehen ohne Blender
+  vector.py         Linie als SVG/PDF, projiziert wie die Kamera
   params.py         Parameterformat: alle Werte eines Bildes, mit Prüfung
   storage.py        JSON speichern/laden, Dateinamen, Parameter im PNG
   pipeline.py       Parameterdatei -> Kurve, Rahmen, Netz
@@ -59,6 +60,8 @@ Laufzeit-Abhängigkeit ist nur `numpy`, für die Entwicklung kommt `pytest` dazu
 pytest
 python -m spiro3d check examples/rosette.json     # Datei prüfen
 python -m spiro3d obj examples/rosette.json -o out/rosette.obj
+python -m spiro3d svg examples/rosette.json -o out/rosette.svg   # Linie als SVG
+python -m spiro3d pdf examples/rosette.json -o out/rosette.pdf   # Linie als PDF
 python -m spiro3d new out/mein-motiv.json          # neue Datei mit allen Standardwerten
 ```
 
@@ -79,6 +82,7 @@ Jedes Bild wird durch eine JSON-Datei vollständig beschrieben
 | `camera` | orthografisch/perspektivisch, Blickrichtung, Brennweite, Rand |
 | `background` | transparent oder Farbe |
 | `output` | Papierformat (A2 bis A5 oder eigene Maße), Ausrichtung, dpi, Dateityp, Render-Samples; `pixels` wird berechnet |
+| `vector` | Linie als SVG/PDF: Strichstärke, Tiefenwirkung, Reihenfolge, Freistellen, Ausdünnen (siehe unten) |
 | `animation` | Platzhalter für die Animationsstufe |
 
 Regeln:
@@ -90,6 +94,7 @@ Regeln:
 - Ein Export besteht aus `JJJJ-MM-TT_HHMM_titel.tif`, `….json` und `…_preview.jpg`
   (`export_paths`). Bei PNG stehen die Parameter zusätzlich im Bild
   (`embed_png_parameters`), `load_document("bild.png")` liest sie wieder aus.
+  Genauso bei SVG und PDF: `load_document("linie.svg")` / `load_document("linie.pdf")`.
 
 ```python
 from spiro3d import load_document, build_geometry, save_document, stamp
@@ -130,6 +135,51 @@ Kurve, ausgerichtet durch einen Rahmen. Beispiel: [`examples/kleeblatt-spule.jso
 `python -m spiro3d check` zeigt Umläufe und den passenden Radradius an, im Blender-Panel
 steht dieselbe Info unter den Rad-Reglern.
 
+## Vektorausgabe (SVG/PDF)
+
+Die Kurve als reine Linie, ohne Licht und Schatten, z. B. für einen Plotter, als
+scharfe Kontur oder zum Weiterbearbeiten in Inkscape/Illustrator. Projektion und
+Ausschnitt entsprechen der Kamera (`camera`), die Seitengröße kommt aus `output`
+(A2 ergibt eine Seite 420 x 594 mm). Die Parameter stehen in der Datei
+(SVG: `<metadata id="spiro3d">`, PDF: Info-Eintrag `/Spiro3D`).
+
+```json
+"vector": {
+  "points": 100000,
+  "stroke_mm": 0.3,
+  "depth_width": 0.0,
+  "simplify_mm": 0.02,
+  "pieces": 200,
+  "color_mode": "material",
+  "order": "curve",
+  "halo_mm": 0.0,
+  "background": false
+}
+```
+
+| Wert | Bedeutung |
+| --- | --- |
+| `points` | Abtastung vor dem Ausdünnen (dichter als für das Netz, die Datei bleibt trotzdem klein) |
+| `stroke_mm` | Strichstärke in mm |
+| `depth_width` | 0 = gleichmäßig; bis 1 werden nahe Linien bis 1,5-fach dicker, ferne bis 0,5-fach dünner |
+| `simplify_mm` | erlaubte Abweichung beim Ausdünnen (Ramer-Douglas-Peucker), 0 = alle Punkte |
+| `pieces` | Abschnitte für Farbverlauf, Tiefenbreite und Reihenfolge; für Verdecken 2000 und mehr |
+| `color_mode` | `material` (Farbe bzw. Verlauf aus `material`) oder `black` |
+| `order` | `curve`: in Zeichenreihenfolge, ideal für Plotter. `depth`: hinten zuerst |
+| `halo_mm` | Rand in Hintergrundfarbe um jede Linie. Mit `order: depth` unterbrechen vordere Linien die hinteren an Kreuzungen, das wirkt räumlich |
+| `background` | Hintergrundfarbe als Fläche mitschreiben (nur bei `background.mode: color`) |
+
+Für einen Plotter: `order: curve`, `halo_mm: 0`, `depth_width: 0`, `color_mode: black`.
+Für den Druck mit Raumwirkung z. B.: `order: depth`, `halo_mm: 0.6`, `depth_width: 0.7`,
+`pieces: 3000`, `stroke_mm: 0.8`.
+
+```python
+from spiro3d import load_document, write_vector
+doc = load_document("examples/kleeblatt-spule.json")
+doc.vector.order, doc.vector.halo_mm = "depth", 0.6
+write_vector(doc, "out/spule.pdf")      # Endung bestimmt das Format
+```
+
 ## Kurzbeispiel
 
 ```python
@@ -161,7 +211,7 @@ Kamera und rendert auf Knopfdruck das Druckbild. Voraussetzung: Blender 4.2 oder
 **Bauen und installieren**
 
 ```bash
-python scripts/build_addon.py        # -> dist/spiro3d-0.4.0.zip (Add-on mit eingebautem Kern)
+python scripts/build_addon.py        # -> dist/spiro3d-0.5.0.zip (Add-on mit eingebautem Kern)
 ```
 
 In Blender: *Bearbeiten > Einstellungen > Erweiterungen*, oben rechts im Menü
@@ -171,13 +221,16 @@ Blender enthalten ist; im Blender-Python muss nichts installiert werden.
 **Bedienung**
 
 - *Spiro3D*: Titel, Seed, Live-Vorschau an/aus, Punkte der Vorschau, Laden/Speichern
-  (JSON, oder Parameter aus einem PNG), Beispiel laden.
+  (JSON, oder Parameter aus PNG, SVG oder PDF), Beispiel laden.
 - *Geometrie*: Liste der Kreise (Radius, Frequenz als Zahl oder Bruch, Phase, Achse,
   Präzession), Punkte für den Druck, Krümmungsgewicht.
-- *Körper*, *Material*, *Licht*, *Kamera und Hintergrund*, *Ausgabe*: alle übrigen Werte
+- *Körper*, *Material*, *Licht*, *Kamera und Hintergrund*, *Ausgabe*, *Vektor*: alle übrigen Werte
   des Parameterformats.
 - *Ausgabe > Druckbild rendern und speichern*: rendert in voller Größe und schreibt
   Bild, JSON und JPEG-Vorschau in den Exportordner. Blender ist währenddessen blockiert.
+- *Vektor (SVG/PDF) > Vektor exportieren*: schreibt SVG, PDF oder beides und das JSON
+  in den Exportordner, mit demselben Dateinamen wie das Druckbild. Die Regler dieses
+  Bereichs ändern die 3D-Vorschau nicht.
 - F12 rendert ein Probebild in der eingestellten *Vorschau-Render %*-Größe.
 
 Das Add-on legt eigene Objekte in der Sammlung *Spiro3D* an (Netz, Kamera, zwei
