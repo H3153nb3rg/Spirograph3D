@@ -15,6 +15,7 @@ und liegen in ``printcore_blender``; hier steht nur, was Spiro3D eigen ist (Netz
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import bpy
@@ -95,7 +96,8 @@ def build_object(doc, scene=None, points: int | None = None) -> bpy.types.Object
     mesh = bpy.data.meshes.get(OBJECT_NAME) or bpy.data.meshes.new(OBJECT_NAME)
     write_mesh(mesh, geo)
     obj = _object(scene, OBJECT_NAME, mesh)
-    # Standbild: keine Drehung und kein Zeichnen aus einem früheren Video übrig lassen.
+    # Standbild: keine Drehung, kein Zeichnen, kein Morphen aus einem früheren Video.
+    stop_morph(scene)
     common_anim.clear_animation(obj)
     remove_draw_modifier(obj)
     obj.location = (0, 0, 0)
@@ -259,10 +261,74 @@ def apply_draw(doc, obj: bpy.types.Object, progress) -> None:
     common_anim._linear(group)
 
 
+# Morphen: Das Netz wird vor jedem Bild aus dem Kern neu gebaut (Handler). Was der
+# Handler braucht, steht als JSON in der Szene, damit es auch nach Speichern und
+# Laden der .blend-Datei weiterläuft; die abgetasteten Kurven liegen im Speicher.
+MORPH_KEY = "spiro3d_morph"
+_morph_cache: dict[str, dict] = {}
+
+
+def stop_morph(scene) -> None:
+    if MORPH_KEY in scene:
+        del scene[MORPH_KEY]
+
+
+def _morph_state(scene):
+    text = scene.get(MORPH_KEY)
+    if not text:
+        return None
+    state = _morph_cache.get(text)
+    if state is None:
+        data = json.loads(text)
+        doc = spiro3d.from_json(data["doc"])
+        pair = spiro3d.morph_pair(doc, data["points"])
+        state = {"doc": doc, "pair": pair, "w": None}
+        _morph_cache.clear()  # nur die aktuelle Animation behalten
+        _morph_cache[text] = state
+    return state
+
+
+def update_morph(scene, frame: int | None = None) -> bool:
+    """Baut das Netz für das aktuelle Bild, falls gemorpht wird. True, wenn neu gebaut."""
+    state = _morph_state(scene)
+    if state is None:
+        return False
+    doc = state["doc"]
+    w = spiro3d.morph_weight(doc.animation, scene.frame_current if frame is None else frame)
+    if state["w"] == w:
+        return False
+    mesh = bpy.data.meshes.get(OBJECT_NAME)
+    if mesh is None:
+        return False
+    write_mesh(mesh, spiro3d.morph_geometry(doc, state["pair"], w))
+    state["w"] = w
+    return True
+
+
+@bpy.app.handlers.persistent
+def on_frame_change(scene, depsgraph=None) -> None:
+    update_morph(scene)
+
+
+def register_handlers() -> None:
+    handlers = bpy.app.handlers.frame_change_pre
+    for h in list(handlers):
+        if getattr(h, "__name__", "") == "on_frame_change" and h.__module__ == __name__:
+            handlers.remove(h)
+    handlers.append(on_frame_change)
+
+
+def unregister_handlers() -> None:
+    handlers = bpy.app.handlers.frame_change_pre
+    for h in list(handlers):
+        if getattr(h, "__name__", "") == "on_frame_change" and h.__module__ == __name__:
+            handlers.remove(h)
+
+
 def setup_animation(doc, scene=None, points: int | None = None, percentage: int = 100,
                     samples: int | None = None, use_gpu: bool | None = True,
                     frame_end: int | None = None) -> bpy.types.Object:
-    """Baut die Szene für das Video: Bildgröße, Drehung, Zeichnen, Ausgabeformat.
+    """Baut die Szene für das Video: Bildgröße, Drehung, Morphen, Zeichnen, Ausgabeformat.
 
     ``doc`` ist das normale Dokument; Bildgröße und Renderer kommen aus ``doc.animation``.
     """
@@ -271,22 +337,44 @@ def setup_animation(doc, scene=None, points: int | None = None, percentage: int 
     video = spiro3d.video_document(doc)
     obj = setup_scene(video, scene, points=points, percentage=percentage, samples=samples,
                       use_gpu=use_gpu)
-    center, _radius = object_bounds(obj)
+
+    # Alle Formen, die im Video vorkommen: Start und Ziel (Zwischenformen liegen dazwischen).
+    states = common_anim.object_points(obj)
+    if a.morph:
+        n = points or doc.sampling.points
+        pair = spiro3d.morph_pair(video, n)
+        ends = [spiro3d.morph_geometry(video, pair, w).mesh.vertices for w in (0.0, 1.0)]
+        states = np.vstack(ends)
+        text = json.dumps({"doc": spiro3d.to_json(video), "points": n})
+        _morph_cache.clear()
+        _morph_cache[text] = {"doc": video, "pair": pair, "w": None}
+        scene[MORPH_KEY] = text
+        register_handlers()  # auch ohne Oberfläche (scripts/render.py)
+        scene.render.use_lock_interface = True  # Netz ändert sich während des Renderns
+        update_morph(scene, frame=1)
+        center, radius = common.points_bounds(states)
+        apply_lighting(video, scene, center, radius)
+        apply_floor(video, scene, center, radius, float(states[:, 2].min()))
+    center, _radius = common.points_bounds(states)
+
     angles = spiro3d.angle_table(a)
+    fit = states
     if a.orbit != "none":
         # Ausschnitt so wählen, dass die Figur in jeder Lage ins Bild passt.
         seen = angles if a.orbit == "object" else -angles
-        fit = common_anim.orbit_fit_points(obj, center, seen)
-        cam = apply_camera(video, scene, obj, fit_points=fit)
-        if a.orbit == "object":
-            common_anim.keyframe_object_orbit(obj, center, angles)
-        else:
-            common_anim.keyframe_camera_orbit(cam, center, angles)
+        fit = common_anim.orbit_fit_points(states, center, seen)
+    cam = apply_camera(video, scene, obj, fit_points=fit)
+    if a.orbit == "object":
+        common_anim.keyframe_object_orbit(obj, center, angles)
+    elif a.orbit == "camera":
+        common_anim.keyframe_camera_orbit(cam, center, angles)
     if a.draw:
         apply_draw(doc, obj, spiro3d.progress_table(a))
     common_anim.apply_video_settings(scene, a.frames, a.fps, a.file, a.quality,
                                      frame_end=frame_end)
     scene.frame_set(1)
+    for layer in scene.view_layers:
+        layer.update()
     return obj
 
 

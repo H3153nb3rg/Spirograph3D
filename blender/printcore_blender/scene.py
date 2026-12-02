@@ -114,6 +114,15 @@ def object_bounds(obj: bpy.types.Object) -> tuple[np.ndarray, float]:
     return center, max(radius, 1e-6)
 
 
+def points_bounds(co: np.ndarray) -> tuple[np.ndarray, float]:
+    """Mittelpunkt und Radius der umschließenden Kugel einer Punktmenge."""
+    if len(co) == 0:
+        return np.zeros(3), 1.0
+    center = (co.min(axis=0) + co.max(axis=0)) / 2
+    radius = float(np.max(np.linalg.norm(co - center, axis=1)))
+    return center, max(radius, 1e-6)
+
+
 def object_z_min(obj: bpy.types.Object) -> float:
     co = np.empty(len(obj.data.vertices) * 3, dtype=np.float32)
     obj.data.vertices.foreach_get("co", co)
@@ -233,8 +242,8 @@ def apply_camera(doc, scene, names: Names, obj: bpy.types.Object,
                  fit_points: np.ndarray | None = None) -> bpy.types.Object:
     """Kamera aus Blickrichtung; Ausschnitt so, dass das Objekt mit Rand ins Format passt.
 
-    ``fit_points`` ersetzt beim orthografischen Einpassen die Ecken des Objekts, z. B. alle
-    Lagen einer drehenden Figur, damit der Ausschnitt für jeden Winkel passt.
+    ``fit_points`` ersetzt beim Einpassen die Ecken des Objekts, z. B. alle Lagen einer
+    drehenden oder sich verwandelnden Figur, damit der Ausschnitt für jedes Bild passt.
     """
     c = doc.camera
     cam_data = bpy.data.cameras.get(names.camera) or bpy.data.cameras.new(names.camera)
@@ -243,7 +252,10 @@ def apply_camera(doc, scene, names: Names, obj: bpy.types.Object,
 
     width_px, height_px = doc.output.pixels
     aspect_long = max(width_px, height_px) / min(width_px, height_px)
-    center, radius = object_bounds(obj)
+    if fit_points is None:
+        center, radius = object_bounds(obj)
+    else:
+        center, radius = points_bounds(np.asarray(fit_points, dtype=float))
     target = Vector(center.tolist())
     view_dir = direction(c.azimuth_deg, c.elevation_deg)
     usable = 1.0 - 2.0 * c.margin

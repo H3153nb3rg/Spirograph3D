@@ -144,7 +144,12 @@ class AnimationParams(_Section):
     360 und ``linear`` läuft das Video nahtlos als Schleife.
 
     Zeichnen: Zeiten in Sekunden ab Videobeginn. Vor ``draw_start_s`` ist nichts zu sehen,
-    nach ``draw_end_s`` steht die fertige Kurve bis zum Ende. Morphen folgt später.
+    nach ``draw_end_s`` steht die fertige Kurve bis zum Ende.
+
+    Morphen: Die Figur aus ``geometry`` geht zwischen ``morph_start_s`` und
+    ``morph_end_s`` in die Figur ``morph_to`` über (eine Geometrie wie ``geometry``, Modus
+    D oder G). Mit ``morph_return`` geht sie in derselben Zeit hin und wieder zurück,
+    Umkehr in der Mitte; zusammen mit einer vollen Drehung ergibt das eine Schleife.
     """
 
     section: ClassVar[str] = "animation"
@@ -166,6 +171,12 @@ class AnimationParams(_Section):
     draw_end_s: float = 10.0
     draw_easing: str = "smooth"  # linear, smooth (langsam an und aus), ease_out (langsam aus)
     draw_speed: str = "pen"  # pen: Tempo wie der Stift (Kurvenparameter), even: gleichmäßig nach Länge
+    morph: bool = False
+    morph_to: dict | None = None  # Zielfigur, gleiches Format wie geometry
+    morph_start_s: float = 1.0
+    morph_end_s: float = 9.0
+    morph_easing: str = "smooth"
+    morph_return: bool = False  # hin und zurück
     engine: str = "cycles"
     render_samples: int = 128
     file: str = "mp4"  # mp4 (H.264) oder png (Einzelbilder)
@@ -186,6 +197,28 @@ class AnimationParams(_Section):
                "muss größer als draw_start_s sein, beide nicht negativ")
         _check_choice(self.draw_easing, self.EASINGS, "animation.draw_easing")
         _check_choice(self.draw_speed, self.SPEEDS, "animation.draw_speed")
+        _check(isinstance(self.morph, bool), "animation.morph", "true oder false")
+        _check(isinstance(self.morph_return, bool), "animation.morph_return", "true oder false")
+        _check(0 <= self.morph_start_s < self.morph_end_s, "animation.morph_end_s",
+               "muss größer als morph_start_s sein, beide nicht negativ")
+        _check_choice(self.morph_easing, self.EASINGS, "animation.morph_easing")
+        if self.morph:
+            _check(self.morph_to is not None, "animation.morph_to",
+                   "Zielfigur fehlt (bei morph = true nötig)")
+        if self.morph_to is not None:
+            # Prüfen und vollständig ausschreiben, wie geometry.
+            try:
+                target = geometry_from_dict(self.morph_to)
+                circles = getattr(target, "circles", None)
+                if circles is None and isinstance(getattr(target, "guide", None), EpicycleParams):
+                    circles = target.guide.circles
+                if circles is not None and not circles:
+                    raise ParameterError("mindestens ein Kreis nötig")
+                self.morph_to = target.to_dict()
+            except ParameterError as exc:
+                raise ParameterError(f"animation.morph_to: {exc}") from exc
+            except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+                raise ParameterError(f"animation.morph_to: {exc}") from exc
         _check_choice(self.engine, OutputParams.ENGINES, "animation.engine")
         _check(isinstance(self.render_samples, int) and self.render_samples >= 1,
                "animation.render_samples", "mindestens 1")
@@ -196,6 +229,10 @@ class AnimationParams(_Section):
     def frames(self) -> int:
         """Anzahl Bilder, mindestens 1."""
         return max(1, round(self.duration_s * self.fps))
+
+    def morph_geometry(self):
+        """Zielfigur als Geometrie-Objekt oder None."""
+        return geometry_from_dict(self.morph_to) if self.morph_to is not None else None
 
 
 @dataclass

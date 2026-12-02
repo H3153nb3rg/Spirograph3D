@@ -209,6 +209,14 @@ class SpiroSettings(bpy.types.PropertyGroup):
     anim_draw_speed: EnumProperty(name="Tempo", items=_items(P.AnimationParams.SPEEDS,
                                   {"pen": "Wie der Stift", "even": "Gleichmäßig nach Länge"}),
                                   default=_anim.draw_speed)
+    anim_morph: BoolProperty(name="Morphen", default=_anim.morph)
+    anim_morph_to: StringProperty(name="Zielfigur (JSON)", default="")
+    anim_morph_start_s: FloatProperty(name="Morphen ab s", default=_anim.morph_start_s, min=0.0)
+    anim_morph_end_s: FloatProperty(name="Morphen bis s", default=_anim.morph_end_s, min=0.01)
+    anim_morph_easing: EnumProperty(name="Verlauf Morphen", items=_items(
+        P.AnimationParams.EASINGS, {"linear": "Gleichmäßig", "smooth": "Sanft an und aus",
+                                    "ease_out": "Sanft aus"}), default=_anim.morph_easing)
+    anim_morph_return: BoolProperty(name="Hin und zurück", default=_anim.morph_return)
     anim_engine: EnumProperty(name="Renderer", items=_items(P.OutputParams.ENGINES,
                               {"cycles": "Cycles", "eevee": "Eevee (schnell)"}),
                               default=_anim.engine)

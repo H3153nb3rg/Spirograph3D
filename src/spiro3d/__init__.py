@@ -44,7 +44,7 @@ from .params import (
     VectorParams,
     geometry_from_dict,
 )
-from .pipeline import Geometry, build_geometry
+from .pipeline import Geometry, build_geometry, geometry_from_curve
 from .rolling import RollingParams, TorusKnot
 from .sampling import adaptive_parameters, uniform_parameters
 from .storage import (
@@ -70,9 +70,26 @@ from .animation import (
     video_document,
     video_paths,
 )
+from .morph import (
+    MorphPair,
+    align,
+    morph_geometry,
+    morph_pair,
+    morph_weight,
+    resample_closed,
+    weight_table,
+)
 from .vector import build_drawing, camera_axes, project, simplify, write_vector
 
 __all__ = [
+    "MorphPair",
+    "align",
+    "geometry_from_curve",
+    "morph_geometry",
+    "morph_pair",
+    "morph_weight",
+    "resample_closed",
+    "weight_table",
     "AnimationParams",
     "angle_table",
     "orbit_angle",
