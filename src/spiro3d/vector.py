@@ -27,7 +27,7 @@ import numpy as np
 
 from ._printcore import printcore
 from .params import ParameterError, SpiroDocument
-from .sampling import adaptive_parameters
+from .pipeline import curve_strands, height_fraction
 
 MM_TO_PT = 72.0 / 25.4
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -173,44 +173,52 @@ def _hex(rgb) -> str:
 def build_drawing(doc: SpiroDocument, points: int | None = None) -> Drawing:
     """Projiziert, teilt in Abschnitte, vergibt Farbe und Breite, vereinfacht.
 
-    ``points`` überschreibt ``vector.points``. Die Kurve wird dicht abgetastet und danach
-    auf die nötigen Punkte ausgedünnt; ein Netz wird nicht gebaut.
+    ``points`` überschreibt ``vector.points`` (in Modus E für alle Schichten zusammen).
+    Die Kurve wird dicht abgetastet und danach auf die nötigen Punkte ausgedünnt; ein
+    Netz wird nicht gebaut. Jede Schicht und jede senkrechte Linie ist ein eigener Zug.
     """
-    v, s = doc.vector, doc.sampling
-    t = adaptive_parameters(doc.geometry, points or v.points,
-                            curvature_weight=s.curvature_weight, oversample=s.oversample)
-    curve = doc.geometry.evaluate(t)
+    v = doc.vector
+    strands = curve_strands(doc, points or v.points)
+    all_points = np.vstack([st.points for st in strands])
     # Röhrenradius als Rand, damit der Ausschnitt dem gerenderten Bild entspricht.
-    proj = project(doc, curve, pad=doc.body.radius)
-    t = t / t[-1] if t[-1] > 0 else t  # wie der Farbverlauf in Blender
-
-    # Geschlossene Kurve: ersten Punkt hinten anhängen.
-    xy = np.vstack([proj.xy, proj.xy[:1]])
-    depth = np.concatenate([proj.depth, proj.depth[:1]])
-    t = np.concatenate([t, [1.0]])
-    n = len(xy)
-
-    pieces = max(1, min(v.pieces, n - 1))
-    bounds = np.linspace(0, n - 1, pieces + 1).round().astype(int)
+    proj = project(doc, all_points, pad=doc.body.radius)
+    height = height_fraction(all_points)
 
     m = doc.material
     start = (0.0, 0.0, 0.0) if v.color_mode == "black" else _rgb(m.color)
-    end = _rgb(m.color_end) if (v.color_mode == "material" and m.color_mode == "gradient") else start
+    graded = v.color_mode == "material" and m.color_mode in ("gradient", "height")
+    end = _rgb(m.color_end) if graded else start
 
-    d_lo, d_hi = float(depth.min()), float(depth.max())
+    d_lo, d_hi = float(proj.depth.min()), float(proj.depth.max())
     d_span = d_hi - d_lo if d_hi > d_lo else 1.0
+    total = len(all_points)
 
     strokes = []
-    for a, b in zip(bounds[:-1], bounds[1:]):
-        if b <= a:
-            continue
-        seg = xy[a:b + 1]
-        keep = simplify(seg, v.simplify_mm)
-        mid_t = float(t[(a + b) // 2])
-        color = tuple(s + (e - s) * mid_t for s, e in zip(start, end))
-        near = 1.0 - (float(depth[a:b + 1].mean()) - d_lo) / d_span  # 1 = vorn
-        width = v.stroke_mm * (1.0 + v.depth_width * (near - 0.5))
-        strokes.append((float(depth[a:b + 1].mean()), Stroke(seg[keep], color, width)))
+    first = 0
+    for st in strands:
+        n0 = len(st.points)
+        sl = slice(first, first + n0)
+        first += n0
+        xy, depth = proj.xy[sl], proj.depth[sl]
+        # Farbwert wie in Blender: entlang der Kurve oder nach Höhe.
+        tone = height[sl] if m.color_mode == "height" else st.t
+        if st.closed:  # ersten Punkt hinten anhängen
+            xy = np.vstack([xy, xy[:1]])
+            depth = np.concatenate([depth, depth[:1]])
+            tone = np.concatenate([tone, [1.0 if m.color_mode != "height" else tone[0]]])
+        n = len(xy)
+        pieces = max(1, min(round(v.pieces * n0 / total) or 1, n - 1))
+        bounds = np.linspace(0, n - 1, pieces + 1).round().astype(int)
+        for a, b in zip(bounds[:-1], bounds[1:]):
+            if b <= a:
+                continue
+            seg = xy[a:b + 1]
+            keep = simplify(seg, v.simplify_mm)
+            mid = float(tone[(a + b) // 2])
+            color = tuple(s0 + (e - s0) * mid for s0, e in zip(start, end))
+            near = 1.0 - (float(depth[a:b + 1].mean()) - d_lo) / d_span  # 1 = vorn
+            width = v.stroke_mm * (1.0 + v.depth_width * (near - 0.5))
+            strokes.append((float(depth[a:b + 1].mean()), Stroke(seg[keep], color, width)))
 
     if v.order == "depth":
         strokes.sort(key=lambda item: -item[0])  # hinten zuerst

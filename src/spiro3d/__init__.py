@@ -44,7 +44,17 @@ from .params import (
     VectorParams,
     geometry_from_dict,
 )
-from .pipeline import Geometry, build_geometry, geometry_from_curve
+from .pipeline import (
+    Geometry,
+    build_geometry,
+    curve_strands,
+    geometry_from_curve,
+    geometry_from_strands,
+    height_fraction,
+)
+from .profiles import SHAPES, Profile, shape_value
+from .stacked import LayeredParams, Ramp
+from .strands import Strand
 from .rolling import RollingParams, TorusKnot
 from .sampling import adaptive_parameters, uniform_parameters
 from .storage import (
@@ -82,6 +92,15 @@ from .morph import (
 from .vector import build_drawing, camera_axes, project, simplify, write_vector
 
 __all__ = [
+    "LayeredParams",
+    "Profile",
+    "Ramp",
+    "SHAPES",
+    "Strand",
+    "curve_strands",
+    "geometry_from_strands",
+    "height_fraction",
+    "shape_value",
     "MorphPair",
     "align",
     "geometry_from_curve",

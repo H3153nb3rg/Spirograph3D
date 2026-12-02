@@ -18,6 +18,34 @@ class SPIRO3D_UL_circles(bpy.types.UIList):
         row.prop(item, "freq", text="ω", emboss=False)
 
 
+class SPIRO3D_UL_ramps(bpy.types.UIList):
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        names = {"radius": "Radius", "phase": "Phase"}
+        row = layout.row(align=True)
+        row.label(text=f"Kreis {item.circle} {names.get(item.value, item.value)}",
+                  icon="IPO_EASE_IN_OUT")
+        row.label(text=item.bl_rna.properties["shape"].enum_items[item.shape].name)
+
+
+def draw_profile(layout, p, title: str, icon: str, unit: str = "") -> None:
+    """Felder eines Verlaufs; je nach Kurvenform nur die, die wirken."""
+    box = layout.box()
+    box.label(text=title + (f" ({unit})" if unit else ""), icon=icon)
+    col = box.column(align=True)
+    col.prop(p, "start")
+    col.prop(p, "end")
+    box.prop(p, "shape")
+    if p.shape in ("sine", "triangle", "steps"):
+        row = box.row(align=True)
+        row.prop(p, "cycles", text="Stufen" if p.shape == "steps" else "Wellen")
+        if p.shape != "steps":
+            row.prop(p, "phase")
+    if p.shape in ("ease_in", "ease_out", "bulge"):
+        box.prop(p, "power")
+    if p.shape == "points":
+        box.prop(p, "points")
+
+
 class SPIRO3D_PT_main(_Base, bpy.types.Panel):
     bl_label = "Spiro3D"
 
@@ -65,6 +93,35 @@ class SPIRO3D_PT_geometry(_Base, bpy.types.Panel):
         layout.prop(s, "geometry_mode", text="")
         if s.geometry_mode == "epicycles":
             self._circle_list(layout, s)
+        elif s.geometry_mode == "layers":
+            box = layout.box()
+            box.label(text="Figur je Schicht", icon="MESH_CIRCLE")
+            self._circle_list(box, s)
+            box = layout.box()
+            box.label(text="Stapel", icon="ALIGN_JUSTIFY")
+            col = box.column()
+            col.prop(s, "layers")
+            col.prop(s, "layers_height")
+            col.prop(s, "layers_verticals")
+            if s.info:
+                col.label(text=s.info, icon="INFO")
+            draw_profile(layout, s.layers_scale, "Breite", "FULLSCREEN_ENTER", "Faktor")
+            draw_profile(layout, s.layers_rotation, "Drehung", "DRIVER_ROTATIONAL_DIFFERENCE",
+                         "Grad")
+            box = layout.box()
+            box.label(text="Verläufe der Kreiswerte", icon="IPO_EASE_IN_OUT")
+            row = box.row()
+            row.template_list("SPIRO3D_UL_ramps", "", s, "ramps", s, "active_ramp", rows=2)
+            side = row.column(align=True)
+            side.operator("spiro3d.ramp_add", text="", icon="ADD")
+            side.operator("spiro3d.ramp_remove", text="", icon="REMOVE")
+            if 0 <= s.active_ramp < len(s.ramps):
+                r = s.ramps[s.active_ramp]
+                row = box.row(align=True)
+                row.prop(r, "circle")
+                row.prop(r, "value", text="")
+                draw_profile(box, r, "Verlauf", "IPO_EASE_IN_OUT",
+                             "Bogenmaß" if r.value == "phase" else "")
         else:
             box = layout.box()
             box.label(text="Führungskurve", icon="CURVE_PATH")
@@ -123,7 +180,7 @@ class SPIRO3D_PT_material(_Base, bpy.types.Panel):
         col = self.layout.column()
         col.prop(s, "color_mode")
         col.prop(s, "color")
-        if s.color_mode == "gradient":
+        if s.color_mode in ("gradient", "height"):
             col.prop(s, "color_end")
         col.prop(s, "roughness")
         col.prop(s, "metallic")
@@ -291,6 +348,7 @@ class SPIRO3D_PT_animation(_Base, bpy.types.Panel):
 
 
 CLASSES = (
+    SPIRO3D_UL_ramps,
     SPIRO3D_UL_circles,
     SPIRO3D_PT_main,
     SPIRO3D_PT_geometry,

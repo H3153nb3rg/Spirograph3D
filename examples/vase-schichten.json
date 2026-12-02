@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "spiro3d",
+    "version": "0.8.0",
+    "git_commit": "1aab1311e0f95d8fad05faeba26893e3311c4e9a",
+    "git_dirty": true
+  },
+  "created": "2026-12-02T19:52:46+00:00",
+  "title": "Vase in Schichten",
+  "seed": 0,
+  "geometry": {
+    "mode": "layers",
+    "base": {
+      "circles": [
+        {
+          "radius": 0.7,
+          "freq": 1,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        },
+        {
+          "radius": 0.22,
+          "freq": -6,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        },
+        {
+          "radius": 0.05,
+          "freq": 19,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        }
+      ]
+    },
+    "layers": 36,
+    "height": 1.1,
+    "scale": {
+      "start": 0.55,
+      "end": 1.0,
+      "shape": "bulge",
+      "cycles": 1.0,
+      "power": 1.5,
+      "phase": 0.0,
+      "points": []
+    },
+    "rotation_deg": {
+      "start": 0.0,
+      "end": 40.0,
+      "shape": "smooth",
+      "cycles": 1.0,
+      "power": 2.0,
+      "phase": 0.0,
+      "points": []
+    },
+    "ramps": [
+      {
+        "circle": 2,
+        "value": "radius",
+        "start": 0.22,
+        "end": 0.06,
+        "shape": "sine",
+        "cycles": 1.5,
+        "power": 2.0,
+        "phase": 0.0,
+        "points": []
+      },
+      {
+        "circle": 3,
+        "value": "phase",
+        "start": 0.0,
+        "end": 3.1416,
+        "shape": "linear",
+        "cycles": 1.0,
+        "power": 2.0,
+        "phase": 0.0,
+        "points": []
+      }
+    ],
+    "verticals": 0
+  },
+  "sampling": {
+    "points": 180000,
+    "curvature_weight": 1.0,
+    "oversample": 8
+  },
+  "body": {
+    "profile": "tube",
+    "radius": 0.006,
+    "radius_mod": "constant",
+    "radius_mod_amount": 0.5,
+    "band_aspect": 0.25,
+    "segments": 16,
+    "frame": "parallel",
+    "twist": 0
+  },
+  "material": {
+    "color": "#1d3b5a",
+    "color_mode": "height",
+    "color_end": "#c8553d",
+    "roughness": 0.35,
+    "metallic": 0.0,
+    "transmission": 0.0
+  },
+  "lighting": {
+    "preset": "softbox_left",
+    "key_azimuth_deg": 135.0,
+    "key_elevation_deg": 40.0,
+    "key_size": 2.0,
+    "key_strength": 1.0,
+    "fill_strength": 0.3,
+    "ambient_strength": 0.2,
+    "shadow_catcher": true
+  },
+  "camera": {
+    "type": "orthographic",
+    "azimuth_deg": 15.0,
+    "elevation_deg": 22.0,
+    "roll_deg": 0.0,
+    "focal_length_mm": 85.0,
+    "margin": 0.08
+  },
+  "background": {
+    "mode": "color",
+    "color": "#ffffff"
+  },
+  "output": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "width_mm": 210.0,
+    "height_mm": 297.0,
+    "dpi": 360,
+    "file": "tiff16",
+    "engine": "cycles",
+    "render_samples": 1024,
+    "preview_jpeg": true,
+    "pixels": [2976, 4209]
+  },
+  "vector": {
+    "points": 100000,
+    "stroke_mm": 0.3,
+    "depth_width": 0.0,
+    "simplify_mm": 0.02,
+    "pieces": 200,
+    "color_mode": "material",
+    "order": "curve",
+    "halo_mm": 0.0,
+    "background": false
+  },
+  "animation": {
+    "width_px": 3840,
+    "height_px": 2160,
+    "fps": 30,
+    "duration_s": 12.0,
+    "orbit": "object",
+    "orbit_deg": 360.0,
+    "orbit_easing": "linear",
+    "draw": false,
+    "draw_start_s": 0.5,
+    "draw_end_s": 10.0,
+    "draw_easing": "smooth",
+    "draw_speed": "pen",
+    "morph": false,
+    "morph_to": null,
+    "morph_start_s": 1.0,
+    "morph_end_s": 9.0,
+    "morph_easing": "smooth",
+    "morph_return": false,
+    "engine": "cycles",
+    "render_samples": 128,
+    "file": "mp4",
+    "quality": "high"
+  }
+}

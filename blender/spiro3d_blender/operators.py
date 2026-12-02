@@ -90,6 +90,53 @@ class SPIRO3D_OT_circle_remove(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SPIRO3D_OT_ramp_add(bpy.types.Operator):
+    bl_idname = "spiro3d.ramp_add"
+    bl_label = "Verlauf hinzufügen"
+    bl_description = ("Ein Wert eines Kreises wandert mit der Höhe; Start ist der "
+                      "aktuelle Wert des Kreises")
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        used = {(r.circle, r.value) for r in s.ramps}
+        free = [(i, v) for i in range(1, len(s.circles) + 1) for v in ("radius", "phase")
+                if (i, v) not in used]
+        if not free:
+            self.report({"WARNING"}, "Jeder Kreiswert hat schon einen Verlauf")
+            return {"CANCELLED"}
+        # Bevorzugt den aktiven Kreis
+        active = s.active_circle + 1
+        circle, value = next((f for f in free if f[0] == active), free[0])
+        with live.suspended():
+            item = s.ramps.add()
+            item.circle, item.value = circle, value
+            c = s.circles[circle - 1]
+            current = c.radius if value == "radius" else c.phase
+            item.start = current
+            item.end = current * 0.5 if value == "radius" else current + 1.0
+            s.active_ramp = len(s.ramps) - 1
+        live.refresh(context)
+        return {"FINISHED"}
+
+
+class SPIRO3D_OT_ramp_remove(bpy.types.Operator):
+    bl_idname = "spiro3d.ramp_remove"
+    bl_label = "Verlauf entfernen"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return len(context.scene.spiro3d.ramps) > 0
+
+    def execute(self, context):
+        s = context.scene.spiro3d
+        s.ramps.remove(s.active_ramp)
+        s.active_ramp = max(0, min(s.active_ramp, len(s.ramps) - 1))
+        live.refresh(context)
+        return {"FINISHED"}
+
+
 class SPIRO3D_OT_load(bpy.types.Operator, ImportHelper):
     bl_idname = "spiro3d.load"
     bl_label = "Parameter laden"
@@ -298,6 +345,8 @@ CLASSES = (
     SPIRO3D_OT_refresh,
     SPIRO3D_OT_circle_add,
     SPIRO3D_OT_circle_remove,
+    SPIRO3D_OT_ramp_add,
+    SPIRO3D_OT_ramp_remove,
     SPIRO3D_OT_load,
     SPIRO3D_OT_save,
     SPIRO3D_OT_export,

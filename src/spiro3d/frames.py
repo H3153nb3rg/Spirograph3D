@@ -66,15 +66,21 @@ def _double_reflection(x0, x1, t0, t1, r0) -> np.ndarray:
     return r_l - (2.0 / c2) * (v2 @ r_l) * v2
 
 
-def parallel_transport_frames(points: np.ndarray, twist: int = 0) -> Frames:
-    """Rotationsminimierender Rahmen für eine geschlossene Kurve.
+def open_tangents(points: np.ndarray) -> np.ndarray:
+    """Einheitstangenten einer offenen Punktfolge (einseitige Differenzen an den Enden)."""
+    return _normalize(np.gradient(points, axis=0))
+
+
+def parallel_transport_frames(points: np.ndarray, twist: int = 0, closed: bool = True) -> Frames:
+    """Rotationsminimierender Rahmen für eine geschlossene (oder offene) Kurve.
 
     ``twist`` fügt ganze Umdrehungen des Rahmens um die Tangente hinzu
     (z. B. für ein verdrilltes Band); 0 = so wenig Drehung wie möglich.
+    Bei einer offenen Kurve entfällt der Abgleich von Anfang und Ende.
     """
     points = np.asarray(points, dtype=float)
     n = len(points)
-    tangents = closed_tangents(points)
+    tangents = closed_tangents(points) if closed else open_tangents(points)
 
     normals = np.empty_like(points)
     normals[0] = _any_perpendicular(tangents[0])
@@ -82,13 +88,16 @@ def parallel_transport_frames(points: np.ndarray, twist: int = 0) -> Frames:
         normals[i + 1] = _double_reflection(
             points[i], points[i + 1], tangents[i], tangents[i + 1], normals[i]
         )
-    # Einmal ganz herum transportieren: Abweichung zum Startrahmen messen.
-    closing = _double_reflection(points[-1], points[0], tangents[-1], tangents[0], normals[-1])
-    t0 = tangents[0]
-    mismatch = math.atan2(np.cross(closing, normals[0]) @ t0, closing @ normals[0])
-    total = mismatch + 2 * math.pi * twist
-
-    angles = total * np.arange(n) / n
+    if closed:
+        # Einmal ganz herum transportieren: Abweichung zum Startrahmen messen.
+        closing = _double_reflection(points[-1], points[0], tangents[-1], tangents[0],
+                                     normals[-1])
+        t0 = tangents[0]
+        mismatch = math.atan2(np.cross(closing, normals[0]) @ t0, closing @ normals[0])
+        total = mismatch + 2 * math.pi * twist
+        angles = total * np.arange(n) / n
+    else:
+        angles = 2 * math.pi * twist * np.arange(n) / max(1, n - 1)
     normals = _normalize(_rotate_about(normals, tangents, angles))
     # Numerische Reste entfernen: N exakt senkrecht zu T.
     normals = _normalize(normals - np.sum(normals * tangents, axis=1, keepdims=True) * tangents)
