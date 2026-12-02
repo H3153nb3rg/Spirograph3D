@@ -17,6 +17,7 @@ src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender
   rolling.py        Modus G: Rad auf Raumkurve (Torusknoten oder Epizykel-Führung)
   stacked.py        Modus E: gestapelte Schichten, Werte wandern mit der Höhe
   profiles.py       Verläufe mit Kurvenform (linear, Welle, Bauch, Treppe, Stützwerte …)
+  sheet.py          Modus F: Fläche aus einer Kurvenschar (Band, Membran, Gitter)
   strands.py        Stränge: die Linienzüge einer Figur (eine Kurve oder viele Schichten)
   sampling.py       Abtastung nach Bogenlänge und Krümmung
   frames.py         Parallel-Transport- und Frenet-Rahmen (geschlossen oder offen)
@@ -93,7 +94,7 @@ Jedes Bild wird durch eine JSON-Datei vollständig beschrieben
 | --- | --- |
 | `schema_version`, `generator`, `created` | Aufbau der Datei, Programmversion und Git-Commit, Zeitpunkt |
 | `title`, `seed` | Name (auch für den Dateinamen), Startwert für alle Zufallsfunktionen |
-| `geometry` | `mode: epicycles` (Modus D, Kreise; Frequenzen als Zahl oder Bruch `"-7/3"`), `mode: layers` (Modus E, siehe unten) oder `mode: rolling` (Modus G, siehe unten) |
+| `geometry` | `mode: epicycles` (Modus D, Kreise; Frequenzen als Zahl oder Bruch `"-7/3"`), `mode: layers` (Modus E, siehe unten), `mode: surface` (Modus F, siehe unten) oder `mode: rolling` (Modus G, siehe unten) |
 | `sampling` | Anzahl Punkte, Gewicht der Krümmung |
 | `body` | Röhre oder Band, Radius, Dickenverlauf, Rahmen (parallel/frenet), Verdrillung |
 | `material` | Farbe, Farbverlauf entlang der Kurve (`gradient`) oder von unten nach oben (`height`), Rauheit, Metall, Glas |
@@ -177,6 +178,49 @@ Beim Zeichnen im Video wächst der Stapel Schicht für Schicht, die senkrechten 
 wachsen mit. Die Vektorausgabe schreibt jede Schicht als eigenen Linienzug. Morphen
 geht zwischen zwei Figuren aus Modus E mit gleich vielen Schichten und senkrechten
 Linien; jede Schicht geht in die gleiche Schicht der Zielfigur über.
+
+## Modus F: Fläche aus einer Kurvenschar
+
+Dieselbe Kurvenschar wie in Modus E, aber die Kurven werden zu einer Fläche verbunden.
+Der Anteil s läuft von der ersten zur letzten Kurve; Breite, Drehung und die Verläufe
+der Kreiswerte (`scale`, `rotation_deg`, `ramps`, alle Kurvenformen wie oben) wandern mit s.
+Beispiele: [`examples/band-offen.json`](examples/band-offen.json),
+[`examples/membran.json`](examples/membran.json).
+
+```json
+"geometry": {
+  "mode": "surface",
+  "base": {"circles": [{"radius": 0.7, "freq": 1}, {"radius": 0.25, "freq": -5}]},
+  "rows": 60,
+  "height": 0.45,
+  "scale": {"start": 1.0, "end": 0.7, "shape": "smooth"},
+  "rotation_deg": {"start": 0, "end": 30},
+  "ramps": [],
+  "s_closed": false,
+  "t_start": 0.1,
+  "t_span": 0.6,
+  "display": "sheet",
+  "thickness": 0.004,
+  "grid_curves": 12,
+  "grid_lines": 24
+}
+```
+
+| Wert | Bedeutung |
+| --- | --- |
+| `rows` | Auflösung der Fläche in s (Anzahl Kurven im Netz) |
+| `height` | Anstieg über die Schar im Verhältnis zur Breite: 0 = **Membran** in einer Ebene, größer = aufsteigendes **Band** |
+| `t_start`, `t_span` | welcher Teil der Kurve (Anteile der Periode): `t_span` 1 = einmal ganz herum, kleiner = offen mit Lücke, durch die man die gegenüberliegende Seite sieht |
+| `s_closed` | letzte Kurve wieder mit der ersten verbinden (Schlauch); passt zu `height` 0 und Verläufen, die oben beim Startwert ankommen (Welle, Bauch) |
+| `display` | `sheet` (Fläche), `grid` (nur Linien als Röhren mit `body.radius`) oder `both` |
+| `thickness` | Dicke der Fläche; 0 = hauchdünn ohne Kanten |
+| `grid_curves`, `grid_lines` | Gitter: Kurven der Schar und Linien quer dazu |
+
+`sampling.points` ist die Zahl der Flächenpunkte (Kurven × Punkte je Kurve). Eine ganz
+flache Membran (`height` 0) liegt dort doppelt, wo sich die Kurven kreuzen; schon ein
+kleiner Anstieg (z. B. 0.1) trennt die Lagen. Beim Zeichnen im Video wächst die Fläche
+von der ersten zur letzten Kurve. Die Vektorausgabe zeichnet die Kurven der Schar und
+die Querlinien. Morphen gibt es für Modus F noch nicht.
 
 ## Modus G: Rad auf Raumkurve
 
@@ -409,7 +453,7 @@ Kamera und rendert auf Knopfdruck das Druckbild. Voraussetzung: Blender 4.2 oder
 **Bauen und installieren**
 
 ```bash
-python scripts/build_addon.py        # -> dist/spiro3d-0.8.0.zip, dist/voronoi3d-0.1.0.zip
+python scripts/build_addon.py        # -> dist/spiro3d-0.9.0.zip, dist/voronoi3d-0.1.0.zip
 ```
 
 In Blender: *Bearbeiten > Einstellungen > Erweiterungen*, oben rechts im Menü
@@ -420,11 +464,13 @@ Blender enthalten ist; im Blender-Python muss nichts installiert werden.
 
 - *Spiro3D*: Titel, Seed, Live-Vorschau an/aus, Punkte der Vorschau, Laden/Speichern
   (JSON, oder Parameter aus PNG, TIFF, SVG oder PDF), Beispiel laden.
-- *Geometrie*: Modus (D, E oder G), Liste der Kreise (Radius, Frequenz als Zahl oder
+- *Geometrie*: Modus (D, E, F oder G), Liste der Kreise (Radius, Frequenz als Zahl oder
   Bruch, Phase, Achse, Präzession), Punkte für den Druck, Krümmungsgewicht. In Modus E
   zusätzlich Schichten, Höhe, senkrechte Linien, die Verläufe *Breite* und *Drehung* und
   eine Liste *Verläufe der Kreiswerte* (+ legt einen Verlauf für den aktiven Kreis an).
   Je Verlauf: unten, oben, Kurvenform und nur die Felder, die bei dieser Form wirken.
+  In Modus F statt des Stapels: Darstellung (Fläche, Gitter, beides), Höhe, Auflösung,
+  Schar geschlossen, Anfang und Länge auf der Kurve, Dicke, Gitterlinien.
 - *Körper*, *Material*, *Licht*, *Kamera und Hintergrund*, *Ausgabe*, *Vektor*: alle übrigen Werte
   des Parameterformats.
 - *Ausgabe > Druckbild rendern und speichern*: rendert in voller Größe und schreibt

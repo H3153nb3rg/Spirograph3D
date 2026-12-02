@@ -93,16 +93,34 @@ class SPIRO3D_PT_geometry(_Base, bpy.types.Panel):
         layout.prop(s, "geometry_mode", text="")
         if s.geometry_mode == "epicycles":
             self._circle_list(layout, s)
-        elif s.geometry_mode == "layers":
+        elif s.geometry_mode in ("layers", "surface"):
+            surface = s.geometry_mode == "surface"
             box = layout.box()
-            box.label(text="Figur je Schicht", icon="MESH_CIRCLE")
+            box.label(text="Figur je Kurve" if surface else "Figur je Schicht",
+                      icon="MESH_CIRCLE")
             self._circle_list(box, s)
             box = layout.box()
-            box.label(text="Stapel", icon="ALIGN_JUSTIFY")
             col = box.column()
-            col.prop(s, "layers")
-            col.prop(s, "layers_height")
-            col.prop(s, "layers_verticals")
+            if surface:
+                box.label(text="Fläche", icon="MOD_CLOTH")
+                col.prop(s, "surface_display")
+                col.prop(s, "surface_height")
+                col.prop(s, "surface_rows")
+                col.prop(s, "surface_s_closed")
+                row = col.row(align=True)
+                row.prop(s, "surface_t_start", text="Anfang")
+                row.prop(s, "surface_t_span", text="Länge")
+                if s.surface_display != "grid":
+                    col.prop(s, "surface_thickness")
+                if s.surface_display != "sheet":
+                    row = col.row(align=True)
+                    row.prop(s, "surface_grid_curves", text="Kurven")
+                    row.prop(s, "surface_grid_lines", text="Querlinien")
+            else:
+                box.label(text="Stapel", icon="ALIGN_JUSTIFY")
+                col.prop(s, "layers")
+                col.prop(s, "layers_height")
+                col.prop(s, "layers_verticals")
             if s.info:
                 col.label(text=s.info, icon="INFO")
             draw_profile(layout, s.layers_scale, "Breite", "FULLSCREEN_ENTER", "Faktor")

@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "spiro3d",
+    "version": "0.9.0",
+    "git_commit": "00fa20710ffb7f9602980cb8df7a1bf1e4f1e0af",
+    "git_dirty": true
+  },
+  "created": "2026-12-02T20:27:36+00:00",
+  "title": "Membran",
+  "seed": 0,
+  "geometry": {
+    "mode": "surface",
+    "base": {
+      "circles": [
+        {
+          "radius": 0.65,
+          "freq": 1,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        },
+        {
+          "radius": 0.3,
+          "freq": -3,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        },
+        {
+          "radius": 0.05,
+          "freq": 11,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        }
+      ]
+    },
+    "rows": 60,
+    "height": 0.15,
+    "scale": {
+      "start": 0.35,
+      "end": 1.0,
+      "shape": "ease_out",
+      "cycles": 1.0,
+      "power": 2.0,
+      "phase": 0.0,
+      "points": []
+    },
+    "rotation_deg": {
+      "start": 0.0,
+      "end": -50.0,
+      "shape": "linear",
+      "cycles": 1.0,
+      "power": 2.0,
+      "phase": 0.0,
+      "points": []
+    },
+    "ramps": [
+      {
+        "circle": 2,
+        "value": "phase",
+        "start": 0.0,
+        "end": 1.2,
+        "shape": "smooth",
+        "cycles": 1.0,
+        "power": 2.0,
+        "phase": 0.0,
+        "points": []
+      }
+    ],
+    "s_closed": false,
+    "t_start": 0.0,
+    "t_span": 1.0,
+    "display": "both",
+    "thickness": 0.003,
+    "grid_curves": 10,
+    "grid_lines": 36
+  },
+  "sampling": {
+    "points": 120000,
+    "curvature_weight": 1.0,
+    "oversample": 8
+  },
+  "body": {
+    "profile": "tube",
+    "radius": 0.004,
+    "radius_mod": "constant",
+    "radius_mod_amount": 0.5,
+    "band_aspect": 0.25,
+    "segments": 16,
+    "frame": "parallel",
+    "twist": 0
+  },
+  "material": {
+    "color": "#d9d4c7",
+    "color_mode": "solid",
+    "color_end": "#c8553d",
+    "roughness": 0.5,
+    "metallic": 0.0,
+    "transmission": 0.0
+  },
+  "lighting": {
+    "preset": "softbox_left",
+    "key_azimuth_deg": 135.0,
+    "key_elevation_deg": 40.0,
+    "key_size": 2.0,
+    "key_strength": 1.0,
+    "fill_strength": 0.3,
+    "ambient_strength": 0.2,
+    "shadow_catcher": true
+  },
+  "camera": {
+    "type": "orthographic",
+    "azimuth_deg": 15.0,
+    "elevation_deg": 50.0,
+    "roll_deg": 0.0,
+    "focal_length_mm": 85.0,
+    "margin": 0.08
+  },
+  "background": {
+    "mode": "color",
+    "color": "#ffffff"
+  },
+  "output": {
+    "paper": "A4",
+    "orientation": "landscape",
+    "width_mm": 297.0,
+    "height_mm": 210.0,
+    "dpi": 360,
+    "file": "tiff16",
+    "engine": "cycles",
+    "render_samples": 1024,
+    "preview_jpeg": true,
+    "pixels": [4209, 2976]
+  },
+  "vector": {
+    "points": 100000,
+    "stroke_mm": 0.3,
+    "depth_width": 0.0,
+    "simplify_mm": 0.02,
+    "pieces": 200,
+    "color_mode": "material",
+    "order": "curve",
+    "halo_mm": 0.0,
+    "background": false
+  },
+  "animation": {
+    "width_px": 3840,
+    "height_px": 2160,
+    "fps": 30,
+    "duration_s": 12.0,
+    "orbit": "object",
+    "orbit_deg": 360.0,
+    "orbit_easing": "linear",
+    "draw": false,
+    "draw_start_s": 0.5,
+    "draw_end_s": 10.0,
+    "draw_easing": "smooth",
+    "draw_speed": "pen",
+    "morph": false,
+    "morph_to": null,
+    "morph_start_s": 1.0,
+    "morph_end_s": 9.0,
+    "morph_easing": "smooth",
+    "morph_return": false,
+    "engine": "cycles",
+    "render_samples": 128,
+    "file": "mp4",
+    "quality": "high"
+  }
+}

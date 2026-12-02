@@ -456,3 +456,38 @@ def test_layers_draw_grow_layer_by_layer(settings):
         ev.to_mesh_clear()
     assert tops[0] < tops[1] < tops[2]
     live.refresh(bpy.context, force=True)
+
+
+# --------------------------------------------------------------------------- Modus F
+
+
+@pytest.mark.parametrize("name", ["band-offen.json", "membran.json"])
+def test_surface_load_into_panel_and_back(settings, name):
+    doc = spiro3d.load_document(ROOT / "examples" / name)
+    operators.load_into_settings(bpy.context, doc)
+    s = bpy.context.scene.spiro3d
+    assert s.last_error == ""
+    assert s.geometry_mode == "surface"
+    again = settings_to_document(s)
+    again.generator, again.created = doc.generator, doc.created
+    assert spiro3d.to_json(again) == spiro3d.to_json(doc)
+    obj = bpy.data.objects[spiro_scene.OBJECT_NAME]
+    assert len(obj.data.polygons) > 0
+    for name in ("spiro_t", "spiro_p", "spiro_s", "spiro_h"):
+        assert name in obj.data.attributes
+
+
+def test_surface_switch_display_and_open(settings):
+    s = bpy.context.scene.spiro3d
+    s.layers_scale.start, s.layers_scale.end = 0.5, 1.0
+    s.surface_display, s.surface_t_span, s.surface_s_closed = "sheet", 1.0, False
+    s.geometry_mode = "surface"
+    assert s.last_error == ""
+    n_sheet = _vertex_count()
+    s.surface_display = "both"
+    assert _vertex_count() > n_sheet
+    s.surface_t_span = 0.5
+    s.surface_s_closed = True
+    assert s.last_error == ""
+    doc = settings_to_document(s)
+    assert doc.geometry.t_span == 0.5 and doc.geometry.s_closed

@@ -9,6 +9,7 @@ import numpy as np
 from .frames import Frames, frenet_frames, parallel_transport_frames
 from .mesh import TubeMesh, merge_meshes, tube_mesh
 from .params import SpiroDocument
+from .sheet import SurfaceParams
 from .sampling import adaptive_parameters, periodic_derivatives
 from .strands import Strand, arc_fraction, single_strand
 
@@ -77,7 +78,48 @@ def build_geometry(doc: SpiroDocument, points: int | None = None) -> Geometry:
 
     ``points`` überschreibt ``sampling.points``, z. B. für eine schnelle Vorschau.
     """
-    return geometry_from_strands(doc, curve_strands(doc, points or doc.sampling.points))
+    n = points or doc.sampling.points
+    g = doc.geometry
+    if isinstance(g, SurfaceParams):
+        return surface_geometry(doc, n)
+    return geometry_from_strands(doc, curve_strands(doc, n))
+
+
+def surface_geometry(doc: SpiroDocument, points: int) -> Geometry:
+    """Modus F: Flächennetz, Gitterröhren oder beides in einem Netz."""
+    g, smp = doc.geometry, doc.sampling
+    parts: list[Geometry] = []
+    if g.display in ("sheet", "both"):
+        sh = g.sheet(points, curvature_weight=smp.curvature_weight, oversample=smp.oversample)
+        zeros = np.zeros_like(sh.points)
+        parts.append(Geometry(
+            t=sh.t, points=sh.points, frames=Frames(zeros, sh.normals, zeros),
+            radii=np.full(len(sh.points), g.thickness / 2), mesh=sh.mesh,
+            pen=sh.s, even=sh.s, strands=1,
+        ))
+    if g.display in ("grid", "both"):
+        # Gitter mit eigenem Punktebudget: so viele Punkte wie eine Röhrenkurve
+        strands = g.strands(points, curvature_weight=smp.curvature_weight,
+                            oversample=smp.oversample)
+        parts.append(geometry_from_strands(doc, strands))
+    if len(parts) == 1:
+        geo = parts[0]
+        geo.height = height_fraction(geo.points)
+        return geo
+    cat = np.concatenate
+    points_all = cat([p.points for p in parts])
+    return Geometry(
+        t=cat([p.t for p in parts]),
+        points=points_all,
+        frames=Frames(*(cat([getattr(p.frames, k) for p in parts])
+                        for k in ("tangent", "normal", "binormal"))),
+        radii=cat([p.radii for p in parts]),
+        mesh=merge_meshes([p.mesh for p in parts]),
+        pen=cat([p.pen for p in parts]),
+        even=cat([p.even for p in parts]),
+        height=height_fraction(points_all),
+        strands=sum(p.strands for p in parts),
+    )
 
 
 def geometry_from_strands(doc: SpiroDocument, strands: list[Strand]) -> Geometry:

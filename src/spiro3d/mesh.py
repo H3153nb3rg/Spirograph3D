@@ -24,34 +24,43 @@ class TubeMesh:
     faces: np.ndarray  # (N * segments, 4) int, Vierecke, Normalen nach außen
     segments: int
     rings: np.ndarray | None = None  # Kurvenpunkt je Querschnitt (für Werte je Ecke)
+    vertex_point: np.ndarray | None = None  # Kurvenpunkt je Ecke; überschreibt rings
+
+    def point_of_vertex(self) -> np.ndarray:
+        """Index des Kurvenpunkts (bzw. Flächenpunkts) für jede Ecke des Netzes."""
+        if self.vertex_point is not None:
+            return self.vertex_point
+        rings = self.rings if self.rings is not None else np.arange(len(self.vertices)
+                                                                    // self.segments)
+        return np.repeat(rings, self.segments)
 
     def per_vertex(self, values: np.ndarray) -> np.ndarray:
         """Wert je Kurvenpunkt -> Wert je Ecke des Netzes."""
-        values = np.asarray(values)
-        rings = self.rings if self.rings is not None else np.arange(len(values))
-        return np.repeat(values[rings], self.segments)
+        return np.asarray(values)[self.point_of_vertex()]
 
 
 CAP_RINGS = 4  # Querschnitte je Halbkugel an offenen Enden
 
 
 def merge_meshes(meshes: list[TubeMesh]) -> TubeMesh:
-    """Ein Netz aus mehreren; ``rings`` zählt die Kurvenpunkte fortlaufend weiter."""
+    """Ein Netz aus mehreren; die Punktnummern zählen fortlaufend weiter.
+
+    Die Netze dürfen verschiedene Segmentzahlen haben (z. B. Röhren und eine Fläche).
+    """
     if len(meshes) == 1:
         return meshes[0]
-    segments = meshes[0].segments
-    vertices, faces, rings = [], [], []
+    vertices, faces, points = [], [], []
     v_off = p_off = 0
     for m in meshes:
-        if m.segments != segments:
-            raise ValueError("alle Netze brauchen dieselbe Segmentzahl")
-        r = m.rings if m.rings is not None else np.arange(len(m.vertices) // segments)
+        vp = m.point_of_vertex()
         vertices.append(m.vertices)
         faces.append(m.faces + v_off)
-        rings.append(r + p_off)
+        points.append(vp + p_off)
         v_off += len(m.vertices)
-        p_off += int(r.max()) + 1
-    return TubeMesh(np.vstack(vertices), np.vstack(faces), segments, np.concatenate(rings))
+        p_off += int(vp.max()) + 1
+    segments = meshes[0].segments if len({m.segments for m in meshes}) == 1 else 1
+    return TubeMesh(np.vstack(vertices), np.vstack(faces), segments,
+                    vertex_point=np.concatenate(points))
 
 
 def tube_mesh(
