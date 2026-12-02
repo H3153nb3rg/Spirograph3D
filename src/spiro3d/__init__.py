@@ -51,8 +51,10 @@ from .pipeline import (
     geometry_from_curve,
     geometry_from_strands,
     height_fraction,
+    surface_geometry,
 )
 from .profiles import SHAPES, Profile, shape_value
+from .sheet import Sheet, SurfaceParams
 from .stacked import LayeredParams, Ramp
 from .strands import Strand
 from .rolling import RollingParams, TorusKnot
@@ -93,6 +95,9 @@ from .vector import build_drawing, camera_axes, project, simplify, write_vector
 
 __all__ = [
     "LayeredParams",
+    "Sheet",
+    "SurfaceParams",
+    "surface_geometry",
     "Profile",
     "Ramp",
     "SHAPES",

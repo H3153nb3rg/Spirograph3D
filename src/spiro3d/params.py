@@ -24,6 +24,7 @@ from typing import Any, ClassVar
 from ._printcore import printcore
 from .epicycles import EpicycleParams
 from .rolling import RollingParams
+from .sheet import SurfaceParams
 from .stacked import LayeredParams
 
 # Gemeinsam mit den anderen Generatoren (printcore); hier weiter erreichbar wie bisher.
@@ -91,7 +92,7 @@ class MaterialParams(_Section):
     COLOR_MODES: ClassVar[tuple] = ("solid", "gradient", "height")
 
     color: str = "#1d3b5a"
-    color_mode: str = "solid"  # gradient: entlang der Kurve, height: von unten nach oben
+    color_mode: str = "solid"  # gradient: entlang der Kurve, height: von unten nach oben (Modus F mit height 0: entlang der Schar)
     color_end: str = "#c8553d"  # Farbe am Ende der Kurve bzw. oben
     roughness: float = 0.35
     metallic: float = 0.0
@@ -241,7 +242,7 @@ class SpiroDocument:
     seed: int = 0
     created: str | None = None  # ISO 8601 mit Zeitzone, wird beim Speichern gesetzt
     generator: GeneratorInfo = field(default_factory=lambda: GeneratorInfo(name="spiro3d"))
-    geometry: EpicycleParams | RollingParams | LayeredParams = field(default_factory=EpicycleParams)
+    geometry: EpicycleParams | RollingParams | LayeredParams | SurfaceParams = field(default_factory=EpicycleParams)
     sampling: SamplingParams = field(default_factory=SamplingParams)
     body: BodyParams = field(default_factory=BodyParams)
     material: MaterialParams = field(default_factory=MaterialParams)
@@ -272,7 +273,8 @@ class SpiroDocument:
             raise ParameterError(f"geometry: unbekannter Typ {type(g).__name__}")
         if not _has_circles(g):
             path = {EpicycleParams: "geometry.circles", RollingParams: "geometry.guide.circles",
-                    LayeredParams: "geometry.base.circles"}[type(g)]
+                    LayeredParams: "geometry.base.circles",
+                    SurfaceParams: "geometry.base.circles"}[type(g)]
             _check(False, path, "mindestens ein Kreis nötig")
         a = self.animation
         if a.morph and a.morph_to is not None:
@@ -325,7 +327,8 @@ class SpiroDocument:
         return cls(**kwargs)
 
 
-GEOMETRY_MODES = {"epicycles": EpicycleParams, "rolling": RollingParams, "layers": LayeredParams}
+GEOMETRY_MODES = {"epicycles": EpicycleParams, "rolling": RollingParams, "layers": LayeredParams,
+                  "surface": SurfaceParams}
 
 
 def _has_circles(g) -> bool:
@@ -341,6 +344,8 @@ def _has_circles(g) -> bool:
 
 def _check_morph(start, target) -> None:
     """Morphen mit Schichten geht nur zwischen Figuren mit gleich vielen Strängen."""
+    _check(not isinstance(start, SurfaceParams) and not isinstance(target, SurfaceParams),
+           "animation.morph_to", "Morphen gibt es für Modus F (Fläche) noch nicht")
     a = isinstance(start, LayeredParams)
     b = isinstance(target, LayeredParams)
     if not (a or b):
@@ -353,7 +358,7 @@ def _check_morph(start, target) -> None:
 
 
 def geometry_from_dict(data: dict):
-    """Geometrie nach ``mode``: epicycles (Modus D), rolling (Modus G) oder layers (Modus E)."""
+    """Geometrie nach ``mode``: epicycles (D), layers (E), surface (F) oder rolling (G)."""
     if not isinstance(data, dict):
         raise ParameterError("geometry: muss ein Objekt sein")
     mode = data.get("mode", "epicycles")

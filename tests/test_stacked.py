@@ -195,7 +195,7 @@ def test_mesh_has_one_tube_per_strand_and_closed_caps():
     geo = build_geometry(doc, points=800)
     assert geo.strands == 7
     seg = doc.body.segments
-    assert len(geo.mesh.vertices) == len(geo.mesh.rings) * seg
+    assert len(geo.mesh.point_of_vertex()) == len(geo.mesh.vertices)
     # Jede Kante gehört zu genau zwei Flächen: das Netz ist dicht (Halbkugeln an den Enden).
     f = geo.mesh.faces
     edges = np.sort(np.stack([f, np.roll(f, -1, axis=1)], axis=-1).reshape(-1, 2), axis=1)

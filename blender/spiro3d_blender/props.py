@@ -80,9 +80,9 @@ SHAPE_LABELS = {
 
 def _profile_fields(default: float, unit: str = "NONE") -> dict:
     return {
-        "start": FloatProperty(name="Unten", default=default, update=on_change, unit=unit,
+        "start": FloatProperty(name="Anfang (unten)", default=default, update=on_change, unit=unit,
                                step=1, precision=4),
-        "end": FloatProperty(name="Oben", default=default, update=on_change, unit=unit,
+        "end": FloatProperty(name="Ende (oben)", default=default, update=on_change, unit=unit,
                              step=1, precision=4),
         "shape": EnumProperty(name="Kurvenform", items=_items(P.SHAPES, SHAPE_LABELS),
                               default="linear", update=on_change),
@@ -135,6 +135,8 @@ class SpiroSettings(bpy.types.PropertyGroup):
         ("rolling", "G: Rad auf Raumkurve", "Rad rollt entlang einer Führungskurve"),
         ("layers", "E: Gestapelte Schichten", "Figuren aus der Kreisliste übereinander, "
                                               "Werte wandern mit der Höhe"),
+        ("surface", "F: Fläche aus Kurvenschar", "Kurvenschar wird zu Band oder Membran "
+                                                 "verbunden"),
     ], default="epicycles", update=on_change)
     circles: CollectionProperty(type=SpiroCircle)
     active_circle: IntProperty(name="Aktiver Kreis", default=0)
@@ -165,6 +167,26 @@ class SpiroSettings(bpy.types.PropertyGroup):
     layers_scale: PointerProperty(type=SpiroScaleProfile)
     layers_rotation: PointerProperty(type=SpiroRotationProfile)
     ramps: CollectionProperty(type=SpiroRamp)
+
+    # Modus F: Fläche (Breite, Drehung, Verläufe und Höhe wie in Modus E)
+    surface_rows: _int("Auflösung Schar", 80, min=2, soft_max=400, max=1000)
+    surface_height: _float("Höhe : Breite", 0.5, min=0.0, soft_max=5.0,
+                           description="0 = Membran in einer Ebene, größer = aufsteigendes Band")
+    surface_s_closed: BoolProperty(name="Schar geschlossen (Schlauch)", default=False,
+                                   update=on_change,
+                                   description="Letzte Kurve wieder mit der ersten verbinden")
+    surface_t_start: _float("Anfang auf der Kurve", 0.0, soft_min=0.0, soft_max=1.0,
+                            description="Anteil der Periode, an dem die Fläche beginnt")
+    surface_t_span: _float("Länge auf der Kurve", 1.0, min=0.01, max=1.0,
+                           description="1 = einmal ganz herum, kleiner = offen mit Lücke")
+    surface_display: EnumProperty(name="Darstellung", items=_items(P.sheet.DISPLAYS,
+                                  {"sheet": "Fläche", "grid": "Gitter (Linien)",
+                                   "both": "Fläche und Gitter"}), default="sheet",
+                                  update=on_change)
+    surface_thickness: _float("Dicke", 0.004, min=0.0, soft_max=0.05, step=0.1, precision=4,
+                              description="0 = hauchdünne Fläche ohne Kanten")
+    surface_grid_curves: _int("Gitter: Kurven", 12, min=0, soft_max=100, max=1000)
+    surface_grid_lines: _int("Gitter: Querlinien", 24, min=0, soft_max=200, max=1000)
     active_ramp: IntProperty(name="Aktiver Verlauf", default=0)
 
     # Abtastung

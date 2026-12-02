@@ -58,6 +58,24 @@ def _set_profile(target, profile) -> None:
 def _geometry_dict(s) -> dict:
     if s.geometry_mode == "epicycles":
         return {"mode": "epicycles", "circles": _circles(s)}
+    if s.geometry_mode == "surface":
+        return {
+            "mode": "surface",
+            "base": {"circles": _circles(s)},
+            "rows": s.surface_rows,
+            "height": f32(s.surface_height),
+            "scale": _profile_dict(s.layers_scale),
+            "rotation_deg": _profile_dict(s.layers_rotation),
+            "ramps": [{"circle": r.circle, "value": r.value, **_profile_dict(r)}
+                      for r in s.ramps],
+            "s_closed": s.surface_s_closed,
+            "t_start": f32(s.surface_t_start),
+            "t_span": f32(s.surface_t_span),
+            "display": s.surface_display,
+            "thickness": f32(s.surface_thickness),
+            "grid_curves": s.surface_grid_curves,
+            "grid_lines": s.surface_grid_lines,
+        }
     if s.geometry_mode == "layers":
         return {
             "mode": "layers",
@@ -194,10 +212,18 @@ def document_to_settings(doc, s) -> None:
     if isinstance(g, spiro3d.EpicycleParams):
         s.geometry_mode = "epicycles"
         circles = g.circles
-    elif isinstance(g, spiro3d.LayeredParams):
-        s.geometry_mode = "layers"
+    elif isinstance(g, spiro3d.LayeredParams):  # Modus E oder F (F erbt von E)
         circles = g.base.circles
-        s.layers, s.layers_height, s.layers_verticals = g.layers, g.height, g.verticals
+        if isinstance(g, spiro3d.SurfaceParams):
+            s.geometry_mode = "surface"
+            s.surface_rows, s.surface_height = g.rows, g.height
+            s.surface_s_closed, s.surface_display = g.s_closed, g.display
+            s.surface_t_start, s.surface_t_span = g.t_start, g.t_span
+            s.surface_thickness = g.thickness
+            s.surface_grid_curves, s.surface_grid_lines = g.grid_curves, g.grid_lines
+        else:
+            s.geometry_mode = "layers"
+            s.layers, s.layers_height, s.layers_verticals = g.layers, g.height, g.verticals
         _set_profile(s.layers_scale, g.scale)
         _set_profile(s.layers_rotation, g.rotation_deg)
         s.ramps.clear()
