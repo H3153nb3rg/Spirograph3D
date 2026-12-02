@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "generator": {
+    "name": "spiro3d",
+    "version": "0.8.0",
+    "git_commit": "1aab1311e0f95d8fad05faeba26893e3311c4e9a",
+    "git_dirty": true
+  },
+  "created": "2026-12-02T19:52:46+00:00",
+  "title": "Turm mit Streben",
+  "seed": 0,
+  "geometry": {
+    "mode": "layers",
+    "base": {
+      "circles": [
+        {
+          "radius": 0.6,
+          "freq": 1,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        },
+        {
+          "radius": 0.3,
+          "freq": -4,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        },
+        {
+          "radius": 0.08,
+          "freq": 11,
+          "phase": 0.0,
+          "axis": [0.0, 0.0, 1.0],
+          "precession": 0
+        }
+      ]
+    },
+    "layers": 14,
+    "height": 1.6,
+    "scale": {
+      "start": 1.0,
+      "end": 0.45,
+      "shape": "points",
+      "cycles": 1.0,
+      "power": 2.0,
+      "phase": 0.0,
+      "points": [0.0, 0.15, 0.1, 0.6, 1.0]
+    },
+    "rotation_deg": {
+      "start": 0.0,
+      "end": 90.0,
+      "shape": "ease_in",
+      "cycles": 1.0,
+      "power": 2.0,
+      "phase": 0.0,
+      "points": []
+    },
+    "ramps": [
+      {
+        "circle": 3,
+        "value": "radius",
+        "start": 0.08,
+        "end": 0.2,
+        "shape": "triangle",
+        "cycles": 2.0,
+        "power": 2.0,
+        "phase": 0.0,
+        "points": []
+      }
+    ],
+    "verticals": 10
+  },
+  "sampling": {
+    "points": 60000,
+    "curvature_weight": 1.0,
+    "oversample": 8
+  },
+  "body": {
+    "profile": "tube",
+    "radius": 0.01,
+    "radius_mod": "constant",
+    "radius_mod_amount": 0.5,
+    "band_aspect": 0.25,
+    "segments": 16,
+    "frame": "parallel",
+    "twist": 0
+  },
+  "material": {
+    "color": "#b8860b",
+    "color_mode": "solid",
+    "color_end": "#c8553d",
+    "roughness": 0.25,
+    "metallic": 1.0,
+    "transmission": 0.0
+  },
+  "lighting": {
+    "preset": "softbox_left",
+    "key_azimuth_deg": 135.0,
+    "key_elevation_deg": 40.0,
+    "key_size": 2.0,
+    "key_strength": 1.0,
+    "fill_strength": 0.3,
+    "ambient_strength": 0.2,
+    "shadow_catcher": true
+  },
+  "camera": {
+    "type": "orthographic",
+    "azimuth_deg": 15.0,
+    "elevation_deg": 25.0,
+    "roll_deg": 0.0,
+    "focal_length_mm": 85.0,
+    "margin": 0.08
+  },
+  "background": {
+    "mode": "color",
+    "color": "#ffffff"
+  },
+  "output": {
+    "paper": "A4",
+    "orientation": "portrait",
+    "width_mm": 210.0,
+    "height_mm": 297.0,
+    "dpi": 360,
+    "file": "tiff16",
+    "engine": "cycles",
+    "render_samples": 1024,
+    "preview_jpeg": true,
+    "pixels": [2976, 4209]
+  },
+  "vector": {
+    "points": 100000,
+    "stroke_mm": 0.3,
+    "depth_width": 0.0,
+    "simplify_mm": 0.02,
+    "pieces": 200,
+    "color_mode": "material",
+    "order": "curve",
+    "halo_mm": 0.0,
+    "background": false
+  },
+  "animation": {
+    "width_px": 3840,
+    "height_px": 2160,
+    "fps": 30,
+    "duration_s": 12.0,
+    "orbit": "object",
+    "orbit_deg": 360.0,
+    "orbit_easing": "linear",
+    "draw": false,
+    "draw_start_s": 0.5,
+    "draw_end_s": 10.0,
+    "draw_easing": "smooth",
+    "draw_speed": "pen",
+    "morph": false,
+    "morph_to": null,
+    "morph_start_s": 1.0,
+    "morph_end_s": 9.0,
+    "morph_easing": "smooth",
+    "morph_return": false,
+    "engine": "cycles",
+    "render_samples": 128,
+    "file": "mp4",
+    "quality": "high"
+  }
+}

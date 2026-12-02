@@ -29,9 +29,47 @@ def _circles(s) -> list:
     ]
 
 
+def _points_list(text: str) -> list[float]:
+    parts = [p for p in text.replace(";", ",").split(",") if p.strip()]
+    try:
+        return [float(p) for p in parts]
+    except ValueError as exc:
+        raise spiro3d.ParameterError(f"Stützwerte: {text!r} sind keine Zahlen") from exc
+
+
+def _profile_dict(p) -> dict:
+    return {
+        "start": f32(p.start),
+        "end": f32(p.end),
+        "shape": p.shape,
+        "cycles": f32(p.cycles),
+        "power": f32(p.power),
+        "phase": f32(p.phase),
+        "points": _points_list(p.points) if p.shape == "points" else [],
+    }
+
+
+def _set_profile(target, profile) -> None:
+    target.start, target.end, target.shape = profile.start, profile.end, profile.shape
+    target.cycles, target.power, target.phase = profile.cycles, profile.power, profile.phase
+    target.points = ", ".join(f"{v:g}" for v in profile.points) if profile.points else "0, 1"
+
+
 def _geometry_dict(s) -> dict:
     if s.geometry_mode == "epicycles":
         return {"mode": "epicycles", "circles": _circles(s)}
+    if s.geometry_mode == "layers":
+        return {
+            "mode": "layers",
+            "base": {"circles": _circles(s)},
+            "layers": s.layers,
+            "height": f32(s.layers_height),
+            "scale": _profile_dict(s.layers_scale),
+            "rotation_deg": _profile_dict(s.layers_rotation),
+            "ramps": [{"circle": r.circle, "value": r.value, **_profile_dict(r)}
+                      for r in s.ramps],
+            "verticals": s.layers_verticals,
+        }
     if s.guide_type == "torus_knot":
         guide = {"type": "torus_knot", "p": s.knot_p, "q": s.knot_q,
                  "major": f32(s.knot_major), "minor": f32(s.knot_minor)}
@@ -156,6 +194,18 @@ def document_to_settings(doc, s) -> None:
     if isinstance(g, spiro3d.EpicycleParams):
         s.geometry_mode = "epicycles"
         circles = g.circles
+    elif isinstance(g, spiro3d.LayeredParams):
+        s.geometry_mode = "layers"
+        circles = g.base.circles
+        s.layers, s.layers_height, s.layers_verticals = g.layers, g.height, g.verticals
+        _set_profile(s.layers_scale, g.scale)
+        _set_profile(s.layers_rotation, g.rotation_deg)
+        s.ramps.clear()
+        for r in g.ramps:
+            item = s.ramps.add()
+            item.circle, item.value = r.circle, r.value
+            _set_profile(item, r)
+        s.active_ramp = 0
     else:
         s.geometry_mode = "rolling"
         s.turns = str(g.to_dict()["turns"])

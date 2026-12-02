@@ -22,6 +22,7 @@ import copy
 import numpy as np
 
 from .params import AnimationParams, SpiroDocument
+from .strands import arc_fraction  # noqa: F401  (öffentlich, wie bisher)
 
 
 def ease(x: float, kind: str) -> float:
@@ -75,13 +76,6 @@ def progress_table(anim: AnimationParams) -> np.ndarray:
 def angle_table(anim: AnimationParams) -> np.ndarray:
     """Drehwinkel (Grad) für alle Bilder 1..frames."""
     return np.array([orbit_angle(anim, f) for f in range(1, anim.frames + 1)])
-
-
-def arc_fraction(points: np.ndarray) -> np.ndarray:
-    """Zurückgelegte Bogenlänge je Punkt als Anteil 0..1 (offener Zug, letzter Punkt = 1)."""
-    seg = np.linalg.norm(np.diff(points, axis=0), axis=1)
-    s = np.concatenate([[0.0], np.cumsum(seg)])
-    return s / s[-1] if s[-1] > 0 else s
 
 
 # Ausgabe-Abschnitt mit genau width_px x height_px Pixeln: dpi 100, Maße in mm passend.

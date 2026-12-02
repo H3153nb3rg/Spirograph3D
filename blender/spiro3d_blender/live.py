@@ -43,6 +43,8 @@ def describe(geometry) -> str:
     """Kurze Info für das Panel, z. B. Umläufe und Radradius in Modus G."""
     if isinstance(geometry, spiro3d.RollingParams):
         return (f"{geometry.loops()} Umläufe, Radradius {geometry.wheel_radius():.4f}")
+    if isinstance(geometry, spiro3d.LayeredParams):
+        return (f"Breite {geometry.width():.3f}, Höhe {geometry.height * geometry.width():.3f}")
     return ""
 
 

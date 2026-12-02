@@ -17,6 +17,7 @@ from .epicycles import Circle, EpicycleParams
 from .export import write_obj
 from .params import ParameterError, SpiroDocument
 from .pipeline import build_geometry
+from .stacked import LayeredParams
 from .storage import load_document, save_document, stamp
 from .vector import build_drawing, write_vector
 
@@ -66,6 +67,9 @@ def main(argv: list[str] | None = None) -> int:
             g = doc.geometry
             if isinstance(g, EpicycleParams):
                 what = f"Modus D, {len(g.circles)} Kreise"
+            elif isinstance(g, LayeredParams):
+                what = (f"Modus E, {g.layers} Schichten aus {len(g.base.circles)} Kreisen, "
+                        f"{len(g.ramps)} Verläufe, {g.verticals} senkrechte Linien")
             else:
                 what = (f"Modus G, {g.turns} Radumdrehungen pro Umlauf, {g.loops()} Umläufe, "
                         f"Radradius {g.wheel_radius():.4f}")

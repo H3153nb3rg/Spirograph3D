@@ -385,3 +385,74 @@ def test_export_video_with_morph(settings, tmp_path):
     # Bild 1 (Start) und Bild 3 (Ziel) unterscheiden sich
     assert frames[0].read_bytes() != frames[2].read_bytes()
     assert spiro3d.load_document(paths["params"]).animation.morph
+
+
+# --------------------------------------------------------------------------- Modus E
+
+
+def _layered_doc():
+    return spiro3d.load_document(ROOT / "examples" / "turm-streben.json")
+
+
+def test_layers_load_into_panel_and_back(settings):
+    doc = _layered_doc()
+    operators.load_into_settings(bpy.context, doc)
+    s = bpy.context.scene.spiro3d
+    assert s.last_error == ""
+    assert s.geometry_mode == "layers"
+    assert s.layers == 14 and s.layers_verticals == 10
+    assert s.layers_scale.shape == "points"
+    assert len(s.ramps) == 1 and s.ramps[0].circle == 3 and s.ramps[0].shape == "triangle"
+    again = settings_to_document(s)
+    again.generator, again.created = doc.generator, doc.created
+    assert spiro3d.to_json(again) == spiro3d.to_json(doc)
+    obj = bpy.data.objects[spiro_scene.OBJECT_NAME]
+    for name in ("spiro_t", "spiro_p", "spiro_s", "spiro_h"):
+        assert name in obj.data.attributes
+    assert "Breite" in s.info
+
+
+def test_ramp_operators(settings):
+    s = bpy.context.scene.spiro3d
+    s.geometry_mode = "layers"
+    s.ramps.clear()
+    s.active_circle = 1
+    assert bpy.ops.spiro3d.ramp_add() == {"FINISHED"}
+    r = s.ramps[0]
+    assert (r.circle, r.value) == (2, "radius")
+    assert r.start == pytest.approx(s.circles[1].radius)
+    r.shape = "sine"
+    r.cycles = 2.0
+    doc = settings_to_document(s)
+    assert doc.geometry.ramps[0].shape == "sine"
+    assert s.last_error == ""
+    # Kreis entfernen, auf den der Verlauf zeigt: Fehler im Panel statt Absturz
+    r.circle = len(s.circles) + 1
+    assert "gibt es nicht" in s.last_error
+    assert bpy.ops.spiro3d.ramp_remove() == {"FINISHED"}
+    assert len(s.ramps) == 0 and s.last_error == ""
+
+
+def test_height_gradient_material(settings):
+    settings.color_mode = "height"
+    mat = bpy.data.materials[spiro_scene.MATERIAL_NAME]
+    attrs = [n.attribute_name for n in mat.node_tree.nodes if n.bl_idname == "ShaderNodeAttribute"]
+    assert attrs == ["spiro_h"]
+
+
+def test_layers_draw_grow_layer_by_layer(settings):
+    doc = _layered_doc()
+    a = doc.animation
+    a.orbit, a.draw, a.duration_s, a.fps = "none", True, 2.0, 10
+    a.draw_start_s, a.draw_end_s, a.draw_easing = 0.0, 1.9, "linear"
+    scene = bpy.context.scene
+    obj = spiro_scene.setup_animation(doc, scene, points=3000, use_gpu=None)
+    tops = []
+    for frame in (5, 10, 20):
+        scene.frame_set(frame)
+        ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = ev.to_mesh()
+        tops.append(max(v.co.z for v in mesh.vertices))
+        ev.to_mesh_clear()
+    assert tops[0] < tops[1] < tops[2]
+    live.refresh(bpy.context, force=True)

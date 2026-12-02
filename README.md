@@ -15,9 +15,12 @@ src/printcore/      gemeinsamer Kern aller Generatoren (nur Standardbibliothek)
 src/spiro3d/        Geometrie-Kern (nur numpy, läuft auch im Python von Blender)
   epicycles.py      Modus D: Epizykel-Kette, Schließperiode, Hypo-/Epitrochoide
   rolling.py        Modus G: Rad auf Raumkurve (Torusknoten oder Epizykel-Führung)
+  stacked.py        Modus E: gestapelte Schichten, Werte wandern mit der Höhe
+  profiles.py       Verläufe mit Kurvenform (linear, Welle, Bauch, Treppe, Stützwerte …)
+  strands.py        Stränge: die Linienzüge einer Figur (eine Kurve oder viele Schichten)
   sampling.py       Abtastung nach Bogenlänge und Krümmung
-  frames.py         Parallel-Transport- und Frenet-Rahmen für geschlossene Kurven
-  mesh.py           Röhre / flaches Band um die Kurve
+  frames.py         Parallel-Transport- und Frenet-Rahmen (geschlossen oder offen)
+  mesh.py           Röhre / flaches Band um die Kurve, Halbkugeln an offenen Enden
   export.py         OBJ-Export zum Ansehen ohne Blender
   vector.py         Linie als SVG/PDF, projiziert wie die Kamera
   animation.py      Zeitplan fürs Video: Drehwinkel und gezeichneter Anteil je Bild
@@ -90,10 +93,10 @@ Jedes Bild wird durch eine JSON-Datei vollständig beschrieben
 | --- | --- |
 | `schema_version`, `generator`, `created` | Aufbau der Datei, Programmversion und Git-Commit, Zeitpunkt |
 | `title`, `seed` | Name (auch für den Dateinamen), Startwert für alle Zufallsfunktionen |
-| `geometry` | `mode: epicycles` (Modus D, Kreise; Frequenzen als Zahl oder Bruch `"-7/3"`) oder `mode: rolling` (Modus G, siehe unten) |
+| `geometry` | `mode: epicycles` (Modus D, Kreise; Frequenzen als Zahl oder Bruch `"-7/3"`), `mode: layers` (Modus E, siehe unten) oder `mode: rolling` (Modus G, siehe unten) |
 | `sampling` | Anzahl Punkte, Gewicht der Krümmung |
 | `body` | Röhre oder Band, Radius, Dickenverlauf, Rahmen (parallel/frenet), Verdrillung |
-| `material` | Farbe oder Farbverlauf, Rauheit, Metall, Glas |
+| `material` | Farbe, Farbverlauf entlang der Kurve (`gradient`) oder von unten nach oben (`height`), Rauheit, Metall, Glas |
 | `lighting` | Hauptlicht (Richtung, Größe, Stärke), Fülllicht, Umgebung, Schattenfänger |
 | `camera` | orthografisch/perspektivisch, Blickrichtung, Brennweite, Rand |
 | `background` | transparent oder Farbe |
@@ -122,6 +125,58 @@ doc.body.radius = 0.02
 geo = build_geometry(doc)                  # geo.points, geo.frames, geo.mesh
 save_document(stamp(doc), "out/rosette-dick.json")   # mit Zeitstempel und Git-Commit
 ```
+
+## Modus E: Gestapelte Schichten
+
+Viele Figuren aus Modus D liegen übereinander, wie bei einer Vase oder einem Turm. Mit
+der Höhe wandern Breite, Drehung und beliebige Radien oder Phasen der Kreise, jeweils
+mit eigener Kurvenform. Beispiele: [`examples/vase-schichten.json`](examples/vase-schichten.json),
+[`examples/turm-streben.json`](examples/turm-streben.json) (mit senkrechten Linien).
+
+```json
+"geometry": {
+  "mode": "layers",
+  "base": {"circles": [{"radius": 0.7, "freq": 1}, {"radius": 0.22, "freq": -6}]},
+  "layers": 36,
+  "height": 1.1,
+  "scale": {"start": 0.55, "end": 1.0, "shape": "bulge", "power": 1.5},
+  "rotation_deg": {"start": 0, "end": 40, "shape": "smooth"},
+  "ramps": [{"circle": 2, "value": "radius", "start": 0.22, "end": 0.06,
+             "shape": "sine", "cycles": 1.5}],
+  "verticals": 0
+}
+```
+
+| Wert | Bedeutung |
+| --- | --- |
+| `base` | Figur jeder Schicht: `circles` wie in Modus D (meist flach, Achse z) |
+| `layers` | Anzahl Schichten (mindestens 2) |
+| `height` | Höhe des Stapels im Verhältnis zur Breite der Grundfigur (2 · Summe der Radien) |
+| `scale` | Verlauf der Breite (Faktor), unten `start`, oben `end` |
+| `rotation_deg` | Verlauf der Drehung um die senkrechte Achse in Grad |
+| `ramps` | Verläufe einzelner Kreiswerte: `circle` (Nummer ab 1), `value` (`radius` oder `phase` im Bogenmaß), Werte absolut |
+| `verticals` | senkrechte Linien durch die Punkte mit gleichem Kurvenparameter in allen Schichten, an den Enden abgerundet |
+
+Jeder Verlauf hat `start`, `end` und eine Kurvenform `shape`:
+
+| `shape` | Verlauf von unten nach oben | wirkt mit |
+| --- | --- | --- |
+| `linear` | gleichmäßig | |
+| `smooth` | sanft an und aus | |
+| `ease_in` / `ease_out` | langsam beginnen / langsam enden | `power` (Stärke) |
+| `sine` | Welle start → end → start | `cycles` (Wellen), `phase` (Versatz in Wellen) |
+| `triangle` | Zickzack mit geraden Flanken | `cycles`, `phase` |
+| `bulge` | Bauch: unten und oben `start`, Mitte `end` | `power` |
+| `steps` | Treppe | `cycles` (Anzahl Stufen, mindestens 2) |
+| `points` | frei über Stützwerte 0..1 in gleichen Abständen, weich verbunden ohne Überschwingen | `points`, z. B. `[0, 1, 0.3, 0.8]` |
+
+Frequenzen und Präzession wandern nicht, damit alle Schichten sich nach derselben
+Periode schließen. `sampling.points` gilt für die ganze Figur und wird auf die
+Schichten verteilt (bei 36 Schichten sind 150 000 bis 200 000 Punkte ein guter Wert).
+Beim Zeichnen im Video wächst der Stapel Schicht für Schicht, die senkrechten Linien
+wachsen mit. Die Vektorausgabe schreibt jede Schicht als eigenen Linienzug. Morphen
+geht zwischen zwei Figuren aus Modus E mit gleich vielen Schichten und senkrechten
+Linien; jede Schicht geht in die gleiche Schicht der Zielfigur über.
 
 ## Modus G: Rad auf Raumkurve
 
@@ -354,7 +409,7 @@ Kamera und rendert auf Knopfdruck das Druckbild. Voraussetzung: Blender 4.2 oder
 **Bauen und installieren**
 
 ```bash
-python scripts/build_addon.py        # -> dist/spiro3d-0.7.0.zip, dist/voronoi3d-0.1.0.zip
+python scripts/build_addon.py        # -> dist/spiro3d-0.8.0.zip, dist/voronoi3d-0.1.0.zip
 ```
 
 In Blender: *Bearbeiten > Einstellungen > Erweiterungen*, oben rechts im Menü
@@ -365,8 +420,11 @@ Blender enthalten ist; im Blender-Python muss nichts installiert werden.
 
 - *Spiro3D*: Titel, Seed, Live-Vorschau an/aus, Punkte der Vorschau, Laden/Speichern
   (JSON, oder Parameter aus PNG, TIFF, SVG oder PDF), Beispiel laden.
-- *Geometrie*: Liste der Kreise (Radius, Frequenz als Zahl oder Bruch, Phase, Achse,
-  Präzession), Punkte für den Druck, Krümmungsgewicht.
+- *Geometrie*: Modus (D, E oder G), Liste der Kreise (Radius, Frequenz als Zahl oder
+  Bruch, Phase, Achse, Präzession), Punkte für den Druck, Krümmungsgewicht. In Modus E
+  zusätzlich Schichten, Höhe, senkrechte Linien, die Verläufe *Breite* und *Drehung* und
+  eine Liste *Verläufe der Kreiswerte* (+ legt einen Verlauf für den aktiven Kreis an).
+  Je Verlauf: unten, oben, Kurvenform und nur die Felder, die bei dieser Form wirken.
 - *Körper*, *Material*, *Licht*, *Kamera und Hintergrund*, *Ausgabe*, *Vektor*: alle übrigen Werte
   des Parameterformats.
 - *Ausgabe > Druckbild rendern und speichern*: rendert in voller Größe und schreibt

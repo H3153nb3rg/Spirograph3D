@@ -73,15 +73,13 @@ def write_mesh(mesh: bpy.types.Mesh, geo) -> None:
         mesh.polygons.foreach_set("loop_total", np.full(n_face, 4, dtype=np.int32))
     mesh.update(calc_edges=True)
 
-    # Kurvenparameter 0..1 je Punkt, für Farbverläufe entlang der Kurve.
-    t = geo.t / geo.t[-1] if geo.t[-1] > 0 else geo.t
-    per_vertex = np.repeat(t, geo.mesh.segments).astype(np.float32)
-    attr = mesh.attributes.get("spiro_t") or mesh.attributes.new("spiro_t", "FLOAT", "POINT")
-    attr.data.foreach_set("value", per_vertex)
-    # Zurückgelegte Länge 0..1 je Punkt, fürs gleichmäßige Zeichnen in der Animation.
-    s_frac = np.repeat(spiro3d.arc_fraction(geo.points), geo.mesh.segments).astype(np.float32)
-    attr = mesh.attributes.get("spiro_s") or mesh.attributes.new("spiro_s", "FLOAT", "POINT")
-    attr.data.foreach_set("value", s_frac)
+    # Werte je Ecke: Farbverlauf entlang der Kurve (spiro_t) und nach Höhe (spiro_h),
+    # Zeitpunkt beim Zeichnen nach Stift (spiro_p) und nach Länge (spiro_s).
+    for name, values in (("spiro_t", geo.t / geo.t.max() if geo.strands == 1 and geo.t.max() > 0
+                          else geo.t),
+                         ("spiro_p", geo.pen), ("spiro_s", geo.even), ("spiro_h", geo.height)):
+        attr = mesh.attributes.get(name) or mesh.attributes.new(name, "FLOAT", "POINT")
+        attr.data.foreach_set("value", geo.mesh.per_vertex(values).astype(np.float32))
 
     if hasattr(mesh, "shade_smooth"):
         mesh.shade_smooth()
@@ -129,10 +127,10 @@ def apply_material(doc, obj: bpy.types.Object) -> bpy.types.Material:
         transmission.default_value = m.transmission
     base = _socket(bsdf, "Base Color")
 
-    if m.color_mode == "gradient":
+    if m.color_mode in ("gradient", "height"):
         attr = nodes.new("ShaderNodeAttribute")
         attr.location = (-500, 0)
-        attr.attribute_name = "spiro_t"
+        attr.attribute_name = "spiro_h" if m.color_mode == "height" else "spiro_t"
         ramp = nodes.new("ShaderNodeValToRGB")
         ramp.location = (-250, 0)
         ramp.color_ramp.elements[0].color = srgb_to_linear(m.color)
@@ -250,7 +248,7 @@ def remove_draw_modifier(obj: bpy.types.Object) -> None:
 def apply_draw(doc, obj: bpy.types.Object, progress) -> None:
     """Zeichnen: Modifier, dessen Anteil je Bild ein Schlüsselbild bekommt."""
     remove_draw_modifier(obj)
-    attribute = "spiro_s" if doc.animation.draw_speed == "even" else "spiro_t"
+    attribute = "spiro_s" if doc.animation.draw_speed == "even" else "spiro_p"
     group = _draw_group(attribute)
     mod = obj.modifiers.new(DRAW_MODIFIER, "NODES")
     mod.node_group = group

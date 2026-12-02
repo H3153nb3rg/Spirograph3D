@@ -69,6 +69,51 @@ class SpiroCircle(bpy.types.PropertyGroup):
                                description="Drehung der Ebene um z, Ganzzahl oder Bruch")
 
 
+# Modus E: Verläufe mit Kurvenform. Die Felder sind für Breite, Drehung und die Verläufe
+# einzelner Kreiswerte gleich; nur Standardwerte und Beschriftung unterscheiden sich.
+SHAPE_LABELS = {
+    "linear": "Linear", "smooth": "Sanft an und aus", "ease_in": "Langsam beginnen",
+    "ease_out": "Langsam enden", "sine": "Welle (Sinus)", "triangle": "Zickzack",
+    "bulge": "Bauch", "steps": "Treppe", "points": "Frei (Stützwerte)",
+}
+
+
+def _profile_fields(default: float, unit: str = "NONE") -> dict:
+    return {
+        "start": FloatProperty(name="Unten", default=default, update=on_change, unit=unit,
+                               step=1, precision=4),
+        "end": FloatProperty(name="Oben", default=default, update=on_change, unit=unit,
+                             step=1, precision=4),
+        "shape": EnumProperty(name="Kurvenform", items=_items(P.SHAPES, SHAPE_LABELS),
+                              default="linear", update=on_change),
+        "cycles": FloatProperty(name="Anzahl", default=1.0, min=0.01, soft_max=20.0,
+                                update=on_change,
+                                description="Wellen (Welle, Zickzack) bzw. Stufen (Treppe)"),
+        "power": FloatProperty(name="Stärke", default=2.0, min=0.01, soft_max=10.0,
+                               update=on_change),
+        "phase": FloatProperty(name="Versatz", default=0.0, soft_min=-1.0, soft_max=1.0,
+                               update=on_change, description="Verschiebung in Wellen"),
+        "points": StringProperty(name="Stützwerte", default="0, 1", update=on_change,
+                                 description="Werte 0..1 von unten nach oben, durch Komma "
+                                             "getrennt, z. B. 0, 1, 0.3, 0.8"),
+    }
+
+
+def _group(name: str, fields: dict):
+    return type(name, (bpy.types.PropertyGroup,), {"__annotations__": fields})
+
+
+SpiroScaleProfile = _group("SpiroScaleProfile", _profile_fields(1.0))
+SpiroRotationProfile = _group("SpiroRotationProfile", _profile_fields(0.0))
+SpiroRamp = _group("SpiroRamp", {
+    "circle": IntProperty(name="Kreis", default=1, min=1, update=on_change),
+    "value": EnumProperty(name="Wert", items=_items(P.stacked.RAMP_VALUES,
+                          {"radius": "Radius", "phase": "Phase"}), default="radius",
+                          update=on_change),
+    **_profile_fields(0.0),
+})
+
+
 class SpiroSettings(bpy.types.PropertyGroup):
     # Allgemein
     title: StringProperty(name="Titel", default="Rosette", update=on_change)
@@ -88,6 +133,8 @@ class SpiroSettings(bpy.types.PropertyGroup):
     geometry_mode: EnumProperty(name="Modus", items=[
         ("epicycles", "D: Epizykel-Kette", "Summe rotierender Kreise im Raum"),
         ("rolling", "G: Rad auf Raumkurve", "Rad rollt entlang einer Führungskurve"),
+        ("layers", "E: Gestapelte Schichten", "Figuren aus der Kreisliste übereinander, "
+                                              "Werte wandern mit der Höhe"),
     ], default="epicycles", update=on_change)
     circles: CollectionProperty(type=SpiroCircle)
     active_circle: IntProperty(name="Aktiver Kreis", default=0)
@@ -110,6 +157,15 @@ class SpiroSettings(bpy.types.PropertyGroup):
                               {"parallel": "Parallel-Transport", "frenet": "Frenet"}),
                               default="parallel", update=on_change)
     wheel_twist: _int("Radverdrillung", 0, soft_min=-20, soft_max=20)
+
+    # Modus E: gestapelte Schichten
+    layers: _int("Schichten", 40, min=2, soft_max=300, max=1000)
+    layers_height: _float("Höhe : Breite", 1.2, min=0.0, soft_max=5.0)
+    layers_verticals: _int("Senkrechte Linien", 0, min=0, soft_max=64, max=1000)
+    layers_scale: PointerProperty(type=SpiroScaleProfile)
+    layers_rotation: PointerProperty(type=SpiroRotationProfile)
+    ramps: CollectionProperty(type=SpiroRamp)
+    active_ramp: IntProperty(name="Aktiver Verlauf", default=0)
 
     # Abtastung
     points: _int("Punkte (Druck)", _smp.points, min=3, soft_max=500000)
@@ -134,7 +190,8 @@ class SpiroSettings(bpy.types.PropertyGroup):
     # Material
     color: _color("Farbe", _mat.color)
     color_mode: EnumProperty(name="Farbmodus", items=_items(P.MaterialParams.COLOR_MODES,
-                             {"solid": "Einfarbig", "gradient": "Verlauf"}),
+                             {"solid": "Einfarbig", "gradient": "Verlauf entlang der Kurve",
+                              "height": "Verlauf von unten nach oben"}),
                              default=_mat.color_mode, update=on_change)
     color_end: _color("Endfarbe", _mat.color_end)
     roughness: _float("Rauheit", _mat.roughness, min=0.0, max=1.0)
@@ -252,7 +309,7 @@ class SpiroSettings(bpy.types.PropertyGroup):
                                 default="both")
 
 
-CLASSES = (SpiroCircle, SpiroSettings)
+CLASSES = (SpiroCircle, SpiroScaleProfile, SpiroRotationProfile, SpiroRamp, SpiroSettings)
 
 
 def register() -> None:
