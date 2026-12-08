@@ -213,6 +213,51 @@ class VORONOI3D_OT_export_vector(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class VORONOI3D_OT_animation_preview(bpy.types.Operator):
+    bl_idname = "voronoi3d.animation_preview"
+    bl_label = "Animation vorbereiten"
+    bl_description = (
+        "Legt das Video in die Zeitleiste; mit Leertaste abspielen (jedes Bild wird neu "
+        "berechnet, also langsam). Jede Änderung an einem Regler kehrt zum Standbild zurück"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        s = context.scene.voronoi3d
+        try:
+            doc = settings_to_document(s)
+            with live.suspended():
+                voronoi_scene.setup_animation(doc, context.scene, percentage=s.preview_percent,
+                                              use_gpu=None)
+        except ERRORS as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"{doc.animation.frames} Bilder bereit")
+        return {"FINISHED"}
+
+
+class VORONOI3D_OT_export_video(bpy.types.Operator):
+    bl_idname = "voronoi3d.export_video"
+    bl_label = "Video rendern und speichern"
+    bl_description = (
+        "Rendert alle Bilder in voller Videogröße und schreibt MP4 oder PNG-Bilder und die "
+        "Parameterdatei. Blender ist währenddessen blockiert; lange Videos besser mit "
+        "scripts/render.py --video ohne Oberfläche rendern"
+    )
+
+    def execute(self, context):
+        s = context.scene.voronoi3d
+        try:
+            doc = settings_to_document(s)
+            with live.suspended():
+                paths = voronoi_scene.export_video(doc, _export_dir(s), context.scene)
+        except ERRORS as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Exportiert: " + ", ".join(p.name for p in paths.values()))
+        return {"FINISHED"}
+
+
 CLASSES = (
     VORONOI3D_OT_example,
     VORONOI3D_OT_refresh,
@@ -224,6 +269,8 @@ CLASSES = (
     VORONOI3D_OT_save,
     VORONOI3D_OT_export,
     VORONOI3D_OT_export_vector,
+    VORONOI3D_OT_animation_preview,
+    VORONOI3D_OT_export_video,
 )
 
 

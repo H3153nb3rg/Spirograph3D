@@ -267,11 +267,12 @@ def test_density_image_from_panel(settings, tmp_path):
     cells_before = len(vscene.geometry(settings_to_document(settings)).layers[0].outline.cells)
     settings.min_distance_mm = 12.0
     settings.density_image = str(image)
+    settings.density_mode = "image"
     settings.density_range = 3.0
     assert settings.last_error == ""
     doc = settings_to_document(settings)
-    assert doc.points.density_image == str(image)
-    assert doc.points.density_range == 3.0
+    assert doc.density.mode == "image" and doc.density.image == str(image)
+    assert doc.density.range == 3.0
     geo = vscene.geometry(doc)
     assert len(geo.layers[0].outline.cells) != cells_before
 
@@ -284,4 +285,63 @@ def test_density_image_from_panel(settings, tmp_path):
     assert vscene.geometry(doc) is not geo
 
     settings.density_image = str(tmp_path / "fehlt.png")
-    assert "points.density_image" in settings.last_error
+    assert "density.image" in settings.last_error
+
+
+def test_density_modes_roundtrip(settings):
+    settings.density_mode = "noise"
+    settings.density_scale_mm = 80.0
+    settings.density_invert = True
+    settings.density_center = (0.25, 0.75)
+    assert settings.last_error == ""
+    doc = settings_to_document(settings)
+    assert (doc.density.mode, doc.density.scale_mm, doc.density.invert) == ("noise", 80.0, True)
+    assert doc.density.center == [0.25, 0.75]
+    doc.density.mode = "spots"
+    doc.animation.breathe = 0.3
+    doc.animation.drift_mm = 4.0
+    operators.load_into_settings(bpy.context, doc)
+    again = settings_to_document(settings)
+    assert again.density.to_dict() == doc.density.to_dict()
+    assert again.animation.to_dict() == doc.animation.to_dict()
+
+
+def _animated_document():
+    doc = small_document()
+    doc.density.mode = "noise"
+    doc.density.scale_mm = 60.0
+    a = doc.animation
+    a.width_px, a.height_px, a.fps, a.duration_s = 64, 48, 4, 2.0
+    a.render_samples = 1
+    a.density_move, a.breathe = 0.2, 0.4
+    return doc
+
+
+def test_animation_changes_plates_per_frame(settings):
+    scene = bpy.context.scene
+    vscene.setup_animation(_animated_document(), scene, use_gpu=None)
+    assert vscene.ANIM_KEY in scene
+    assert (scene.frame_start, scene.frame_end) == (1, 8)
+    assert (scene.render.resolution_x, scene.render.resolution_y) == (64, 48)
+    plate = bpy.data.objects[vscene.layer_name(1)]
+    first = len(plate.data.vertices)
+    counts = set()
+    for frame in (1, 3, 5, 7):
+        scene.frame_set(frame)
+        counts.add(len(plate.data.vertices))
+    assert len(counts) > 1 or first not in counts
+
+    # ein Regler kehrt zum Standbild zurück
+    settings.seed = settings.seed + 1
+    assert vscene.ANIM_KEY not in scene
+    assert settings.last_error == ""
+
+
+def test_export_video_png_frames(tmp_path):
+    scene = bpy.context.scene
+    doc = _animated_document()
+    doc.animation.file = "png"
+    paths = vscene.export_video(doc, tmp_path, scene, use_gpu=False, frame_end=2)
+    frames = sorted(paths["frames"].glob("bild_*.png"))
+    assert [f.name for f in frames] == ["bild_0001.png", "bild_0002.png"]
+    assert voronoi3d.load_document(paths["params"]).animation.file == "png"

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "generator": {
     "name": "voronoi3d",
     "version": "0.1.0",
@@ -12,9 +12,21 @@
   "points": {
     "distribution": "poisson",
     "min_distance_mm": 7.0,
-    "relax": 2,
-    "density_image": "voronoi-verlauf-dichte.png",
-    "density_range": 3.5
+    "relax": 2
+  },
+  "density": {
+    "mode": "image",
+    "range": 3.5,
+    "invert": false,
+    "gamma": 1.0,
+    "image": "voronoi-verlauf-dichte.png",
+    "center": [0.5, 0.5],
+    "radius": 0.5,
+    "angle_deg": 0.0,
+    "scale_mm": 120.0,
+    "octaves": 3,
+    "spots": 5,
+    "spot_size_mm": 80.0
   },
   "cells": {
     "margin_mm": 10.0,
@@ -179,5 +191,23 @@
     "style": "fill",
     "stroke_mm": 0.1,
     "one_file_per_layer": false
+  },
+  "animation": {
+    "width_px": 3840,
+    "height_px": 2160,
+    "fps": 30,
+    "duration_s": 12.0,
+    "drift_mm": 6.0,
+    "drift_scale_mm": 150.0,
+    "drift_cycles": 1,
+    "density_move": 0.06,
+    "density_cycles": 1,
+    "breathe": 0.0,
+    "breathe_cycles": 2,
+    "fade": 0.5,
+    "engine": "cycles",
+    "render_samples": 64,
+    "file": "mp4",
+    "quality": "high"
   }
 }

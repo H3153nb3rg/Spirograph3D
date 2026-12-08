@@ -62,14 +62,44 @@ class VORONOI3D_PT_cells(_Base, bpy.types.Panel):
         col.prop(s, "distribution")
         col.prop(s, "min_distance_mm")
         col.prop(s, "relax")
-        col.prop(s, "density_image")
-        if s.density_image:
-            col.prop(s, "density_range")
         col.separator()
         col.prop(s, "margin_mm")
         col.prop(s, "edge_holes")
         col.prop(s, "min_hole_area_mm2")
         col.prop(s, "segment_mm")
+
+
+class VORONOI3D_PT_density(_Base, bpy.types.Panel):
+    bl_label = "Dichte"
+    bl_parent_id = "VORONOI3D_PT_main"
+
+    def draw(self, context):
+        s = context.scene.voronoi3d
+        col = self.layout.column()
+        col.prop(s, "density_mode")
+        mode = s.density_mode
+        if mode == "none":
+            return
+        if mode == "image":
+            col.prop(s, "density_image")
+        elif mode == "radial":
+            col.prop(s, "density_center")
+            col.prop(s, "density_radius")
+        elif mode == "linear":
+            col.prop(s, "density_angle_deg")
+        elif mode == "noise":
+            col.prop(s, "density_scale_mm")
+            col.prop(s, "density_octaves")
+        elif mode == "spots":
+            col.prop(s, "density_spots")
+            col.prop(s, "density_spot_size_mm")
+        elif mode == "waves":
+            col.prop(s, "density_scale_mm", text="Wellenabstand mm")
+            col.prop(s, "density_angle_deg")
+        col.separator()
+        col.prop(s, "density_range")
+        col.prop(s, "density_gamma")
+        col.prop(s, "density_invert")
 
 
 class VORONOI3D_PT_layers(_Base, bpy.types.Panel):
@@ -204,15 +234,61 @@ class VORONOI3D_PT_vector(_Base, bpy.types.Panel):
         col.operator("voronoi3d.export_vector", icon="CURVE_BEZCURVE")
 
 
+class VORONOI3D_PT_animation(_Base, bpy.types.Panel):
+    bl_label = "Animation (Video)"
+    bl_parent_id = "VORONOI3D_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        s = context.scene.voronoi3d
+        col = self.layout.column()
+        row = col.row(align=True)
+        row.prop(s, "anim_width_px")
+        row.prop(s, "anim_height_px")
+        col.prop(s, "anim_fps")
+        col.prop(s, "anim_duration_s")
+        frames = max(1, round(s.anim_duration_s * s.anim_fps))
+        col.label(text=f"{frames} Bilder, Schleife", icon="SEQUENCE")
+        col.separator()
+        col.label(text="Position")
+        col.prop(s, "anim_drift_mm")
+        col.prop(s, "anim_drift_scale_mm")
+        col.prop(s, "anim_drift_cycles")
+        col.separator()
+        col.label(text="Anzahl (Dichte bewegt sich)")
+        if s.density_mode == "none":
+            col.label(text="Braucht eine Dichte (oben)", icon="INFO")
+        col.prop(s, "anim_density_move")
+        col.prop(s, "anim_density_cycles")
+        col.separator()
+        col.label(text="Größe")
+        col.prop(s, "anim_fade")
+        col.prop(s, "anim_breathe")
+        if s.anim_breathe > 0:
+            col.prop(s, "anim_breathe_cycles")
+        col.separator()
+        col.prop(s, "anim_engine")
+        col.prop(s, "anim_render_samples")
+        col.prop(s, "anim_file")
+        if s.anim_file == "mp4":
+            col.prop(s, "anim_quality")
+        col.separator()
+        col.operator("voronoi3d.animation_preview", icon="PLAY")
+        col.prop(s, "export_dir")
+        col.operator("voronoi3d.export_video", icon="RENDER_ANIMATION")
+
+
 CLASSES = (
     VORONOI3D_UL_layers,
     VORONOI3D_PT_main,
     VORONOI3D_PT_cells,
+    VORONOI3D_PT_density,
     VORONOI3D_PT_layers,
     VORONOI3D_PT_lighting,
     VORONOI3D_PT_camera,
     VORONOI3D_PT_output,
     VORONOI3D_PT_vector,
+    VORONOI3D_PT_animation,
 )
 
 

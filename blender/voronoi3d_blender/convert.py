@@ -54,8 +54,20 @@ def settings_to_dict(s) -> dict:
             "distribution": s.distribution,
             "min_distance_mm": f32(s.min_distance_mm),
             "relax": s.relax,
-            "density_image": s.density_image,
-            "density_range": f32(s.density_range),
+        },
+        "density": {
+            "mode": s.density_mode,
+            "range": f32(s.density_range),
+            "invert": s.density_invert,
+            "gamma": f32(s.density_gamma),
+            "image": s.density_image,
+            "center": [f32(v) for v in s.density_center],
+            "radius": f32(s.density_radius),
+            "angle_deg": f32(s.density_angle_deg),
+            "scale_mm": f32(s.density_scale_mm),
+            "octaves": s.density_octaves,
+            "spots": s.density_spots,
+            "spot_size_mm": f32(s.density_spot_size_mm),
         },
         "cells": {
             "margin_mm": f32(s.margin_mm),
@@ -93,6 +105,24 @@ def settings_to_dict(s) -> dict:
             "stroke_mm": f32(s.vector_stroke_mm),
             "one_file_per_layer": s.vector_one_file_per_layer,
         },
+        "animation": {
+            "width_px": s.anim_width_px,
+            "height_px": s.anim_height_px,
+            "fps": s.anim_fps,
+            "duration_s": f32(s.anim_duration_s),
+            "drift_mm": f32(s.anim_drift_mm),
+            "drift_scale_mm": f32(s.anim_drift_scale_mm),
+            "drift_cycles": s.anim_drift_cycles,
+            "density_move": f32(s.anim_density_move),
+            "density_cycles": s.anim_density_cycles,
+            "breathe": f32(s.anim_breathe),
+            "breathe_cycles": s.anim_breathe_cycles,
+            "fade": f32(s.anim_fade),
+            "engine": s.anim_engine,
+            "render_samples": s.anim_render_samples,
+            "file": s.anim_file,
+            "quality": s.anim_quality,
+        },
     }
 
 
@@ -117,7 +147,11 @@ def document_to_settings(doc, s) -> None:
 
     p = doc.points
     s.distribution, s.min_distance_mm, s.relax = p.distribution, p.min_distance_mm, p.relax
-    s.density_image, s.density_range = p.density_image, p.density_range
+    d = doc.density
+    s.density_mode, s.density_range, s.density_invert = d.mode, d.range, d.invert
+    s.density_gamma, s.density_image, s.density_center = d.gamma, d.image, d.center
+    s.density_radius, s.density_angle_deg, s.density_scale_mm = d.radius, d.angle_deg, d.scale_mm
+    s.density_octaves, s.density_spots, s.density_spot_size_mm = d.octaves, d.spots, d.spot_size_mm
     c = doc.cells
     s.margin_mm, s.edge_holes = c.margin_mm, c.edge_holes
     s.min_hole_area_mm2, s.segment_mm = c.min_hole_area_mm2, c.segment_mm
@@ -150,3 +184,13 @@ def document_to_settings(doc, s) -> None:
     v = doc.vector
     s.vector_style, s.vector_stroke_mm = v.style, v.stroke_mm
     s.vector_one_file_per_layer = v.one_file_per_layer
+
+    a = doc.animation
+    s.anim_width_px, s.anim_height_px, s.anim_fps = a.width_px, a.height_px, a.fps
+    s.anim_duration_s, s.anim_fade = a.duration_s, a.fade
+    s.anim_drift_mm, s.anim_drift_scale_mm, s.anim_drift_cycles = (
+        a.drift_mm, a.drift_scale_mm, a.drift_cycles)
+    s.anim_density_move, s.anim_density_cycles = a.density_move, a.density_cycles
+    s.anim_breathe, s.anim_breathe_cycles = a.breathe, a.breathe_cycles
+    s.anim_engine, s.anim_render_samples = a.engine, a.render_samples
+    s.anim_file, s.anim_quality = a.file, a.quality

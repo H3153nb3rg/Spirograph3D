@@ -95,6 +95,50 @@ def voronoi_cells(sites: np.ndarray, region: np.ndarray) -> list[np.ndarray]:
     return cells
 
 
+def power_cells(sites: np.ndarray, weights: np.ndarray, region: np.ndarray) -> list[np.ndarray]:
+    """Gewichtete Voronoi-Zellen (Power-Diagramm): Punkt x gehört zu i, wenn
+    ``|x - s_i|² - w_i`` am kleinsten ist. Kleineres Gewicht, kleinere Zelle; bei gleichen
+    Gewichten genau ``voronoi_cells``. Zellen bleiben konvex, können aber leer sein.
+    """
+    sites = np.asarray(sites, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    w_max = float(weights.max()) if len(weights) else 0.0
+    sq = (sites**2).sum(axis=1)
+    cells = []
+    for i, s in enumerate(sites):
+        dist = np.linalg.norm(sites - s, axis=1)
+        poly = region
+        for j in np.argsort(dist):
+            if j == i:
+                continue
+            if len(poly) == 0:
+                break
+            reach = float(np.linalg.norm(poly - s, axis=1).max())
+            # j erreicht die Zelle nur, wenn (d - reach)² - w_j < reach² - w_i
+            if dist[j] > reach + np.sqrt(max(0.0, reach**2 - weights[i] + w_max)):
+                break
+            n = sites[j] - s
+            if not n.any():
+                continue
+            poly = clip(poly, n, float(sq[j] - sq[i] + weights[i] - weights[j]) / 2)
+        cells.append(poly)
+    return cells
+
+
+def intersect(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Schnitt zweier konvexer Polygone (gegen den Uhrzeigersinn)."""
+    out = a
+    for p, q in zip(b, np.roll(b, -1, axis=0)):
+        e = q - p
+        if not e.any():
+            continue
+        n = np.array([e[1], -e[0]])
+        out = clip(out, n, float(n @ p))
+        if len(out) == 0:
+            break
+    return out
+
+
 def _outward_normal(e: np.ndarray) -> np.ndarray:
     return np.array([e[1], -e[0]]) / np.linalg.norm(e)
 

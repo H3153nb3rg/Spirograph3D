@@ -5,6 +5,9 @@
     python -m voronoi3d obj motiv.json [-o x.obj]   # Platten als OBJ (Einheit mm)
     python -m voronoi3d svg motiv.json [-o x.svg]   # Ebenen als SVG (Parameter eingebettet)
     python -m voronoi3d pdf motiv.json [-o x.pdf]   # Ebenen als PDF (Parameter eingebettet)
+    python -m voronoi3d frames motiv.json [-o ordner] [--every 5] [--format pdf]
+                                                    # Animation als Draufsicht je Bild (SVG/PDF),
+                                                    # schnelle Vorschau ohne Blender
 """
 
 from __future__ import annotations
@@ -40,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(fmt, help=f"{what} schreiben")
         p.add_argument("file", type=Path)
         p.add_argument("-o", "--out", type=Path)
+    p_frames = sub.add_parser("frames", help="Animation als SVG/PDF je Bild")
+    p_frames.add_argument("file", type=Path)
+    p_frames.add_argument("-o", "--out", type=Path)
+    p_frames.add_argument("--every", type=int, default=1, help="nur jedes n-te Bild")
+    p_frames.add_argument("--format", choices=("svg", "pdf"), default="svg")
     args = parser.parse_args(argv)
 
     try:
@@ -66,6 +74,18 @@ def main(argv: list[str] | None = None) -> int:
             out = args.out or args.file.with_suffix("." + args.command)
             for path in write_vector(stamp(doc), out, base_dir=args.file.parent):
                 print(f"-> {path}")
+            return 0
+
+        if args.command == "frames":
+            from .animate import Animator
+
+            animator = Animator(doc, base_dir=args.file.parent)
+            out = args.out or args.file.with_name(args.file.stem + "_bilder")
+            frames = range(1, doc.animation.frames + 1, max(1, args.every))
+            for frame in frames:
+                geo = animator.geometry(frame, meshes=False)
+                write_vector(doc, out / f"bild_{frame:04d}.{args.format}", geo)
+            print(f"{len(frames)} Bilder -> {out}")
             return 0
 
         geo = build_geometry(doc, base_dir=args.file.parent)

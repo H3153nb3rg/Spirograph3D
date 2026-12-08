@@ -27,6 +27,7 @@ import numpy as np
 from .core import printcore_blender, voronoi3d
 
 common = printcore_blender.scene
+common_anim = printcore_blender.animation
 NAMES = common.Names("Voronoi3D")
 
 MM = 0.001  # Millimeter in Blender-Einheiten (Meter)
@@ -64,9 +65,9 @@ def blend_dir() -> str | None:
 
 def _density_stamp(doc, base_dir) -> list:
     """Pfad und Änderungszeit des Dichtebilds: ein neu gespeichertes Bild baut neu."""
-    if not doc.points.density_image:
+    path = voronoi3d.density.image_path(doc, base_dir)
+    if path is None:
         return []
-    path = voronoi3d.density.resolve_path(doc.points.density_image, base_dir)
     try:
         return [str(path), path.stat().st_mtime_ns]
     except OSError:
@@ -82,10 +83,11 @@ def geometry_key(doc, base_dir=None) -> str:
         "seed": d["seed"],
         "points": d["points"],
         "cells": d["cells"],
+        "density": d["density"],
         "stack": {k: d["stack"][k] for k in ("spacing_mm", "thickness_mm")},
         "layers": [{k: layer[k] for k in shape} for layer in d["layers"]],
         "size_mm": list(doc.output.size_mm),
-        "density": _density_stamp(doc, base_dir),
+        "density_file": _density_stamp(doc, base_dir),
     }, sort_keys=True)
 
 
@@ -154,12 +156,13 @@ def apply_bevel(obj: bpy.types.Object, bevel_mm: float) -> None:
         mod.harden_normals = True
 
 
-def build_layers(doc, scene, geo) -> list[bpy.types.Object]:
+def build_layers(doc, scene, geo, key: str | None = None) -> list[bpy.types.Object]:
     """Je Ebene ein Objekt ``Voronoi3D Ebene NN``; überzählige alte Ebenen verschwinden.
 
-    Ein Netz wird nur neu geschrieben, wenn sich die Geometrie geändert hat.
+    Ein Netz wird nur neu geschrieben, wenn sich die Geometrie geändert hat (``key``,
+    Standard: Schlüssel der zuletzt berechneten Geometrie).
     """
-    key = hashlib.sha1(_cache["key"].encode("utf-8")).hexdigest()
+    key = key or hashlib.sha1(_cache["key"].encode("utf-8")).hexdigest()
     objects = []
     for layer in geo.layers:
         name = layer_name(layer.outline.index)
@@ -295,6 +298,7 @@ def setup_scene(doc, scene=None, percentage: int = 100, samples: int | None = No
                 use_gpu: bool | None = True, base_dir=None):
     """Baut die komplette Szene aus einem Dokument; gibt die Geometrie zurück."""
     scene = scene or bpy.context.scene
+    stop_animation(scene)
     geo = geometry(doc, base_dir)
     objects = build_layers(doc, scene, geo)
     apply_materials(doc, objects)
@@ -309,6 +313,135 @@ def setup_scene(doc, scene=None, percentage: int = 100, samples: int | None = No
     for layer in scene.view_layers:
         layer.update()
     return geo
+
+
+# --------------------------------------------------------------------------- Animation
+
+# Die Platten werden vor jedem Bild aus dem Kern neu gebaut (Handler). Was der Handler
+# braucht, steht als JSON in der Szene, damit es auch nach Speichern und Laden der
+# .blend-Datei weiterläuft; Punktvorrat und Dichtefeld liegen im Speicher.
+ANIM_KEY = "voronoi3d_animation"
+ANIM_GEOMETRY = "animation"  # Netz-Stempel: das Standbild schreibt danach neu
+_anim_cache: dict[str, dict] = {}
+
+
+def stop_animation(scene) -> None:
+    if ANIM_KEY in scene:
+        del scene[ANIM_KEY]
+
+
+def _anim_state(scene):
+    text = scene.get(ANIM_KEY)
+    if not text:
+        return None
+    state = _anim_cache.get(text)
+    if state is None:
+        data = json.loads(text)
+        doc = voronoi3d.from_json(data["doc"])
+        animator = voronoi3d.animate.Animator(doc, data["base_dir"])
+        state = {"animator": animator, "frame": None}
+        _anim_cache.clear()  # nur die aktuelle Animation behalten
+        _anim_cache[text] = state
+    return state
+
+
+def update_animation(scene, frame: int | None = None) -> bool:
+    """Schreibt die Platten für das aktuelle Bild, falls animiert wird. True, wenn neu."""
+    state = _anim_state(scene)
+    if state is None:
+        return False
+    frame = scene.frame_current if frame is None else frame
+    if state["frame"] == frame:
+        return False
+    geo = state["animator"].geometry(frame)
+    for layer in geo.layers:
+        mesh = bpy.data.meshes.get(layer_name(layer.outline.index))
+        if mesh is not None:
+            write_mesh(mesh, layer.mesh)
+            mesh["voronoi3d_geometry"] = ANIM_GEOMETRY
+    state["frame"] = frame
+    return True
+
+
+@bpy.app.handlers.persistent
+def on_frame_change(scene, depsgraph=None) -> None:
+    update_animation(scene)
+
+
+def register_handlers() -> None:
+    unregister_handlers()
+    bpy.app.handlers.frame_change_pre.append(on_frame_change)
+
+
+def unregister_handlers() -> None:
+    handlers = bpy.app.handlers.frame_change_pre
+    for h in list(handlers):
+        if getattr(h, "__name__", "") == "on_frame_change" and h.__module__ == __name__:
+            handlers.remove(h)
+
+
+def setup_animation(doc, scene=None, percentage: int = 100, samples: int | None = None,
+                    use_gpu: bool | None = True, frame_end: int | None = None,
+                    base_dir=None):
+    """Baut die Szene für das Video: Blatt und Bildgröße aus ``doc.animation``, die
+    Platten je Bild aus ``voronoi3d.animate``. Gibt den Animator zurück.
+
+    Kamera und Licht stehen still; nur die Löcher in den Schichten verändern sich.
+    """
+    scene = scene or bpy.context.scene
+    base_dir = base_dir if base_dir is not None else blend_dir()
+    animator = voronoi3d.animate.Animator(doc, base_dir)
+    video = animator.doc
+    geo = animator.geometry(1)
+    objects = build_layers(video, scene, geo, key=ANIM_GEOMETRY)
+    for obj, layer in zip(objects, geo.layers):  # Stempel gleich: build_layers schrieb evtl. nicht
+        write_mesh(obj.data, layer.mesh)
+    apply_materials(video, objects)
+    frame = build_frame(scene, geo, video)
+    center, radius = common.object_bounds(frame)
+    common.apply_lighting(video, scene, NAMES, center, radius, parallel=True)
+    common.apply_floor(video, scene, NAMES, center, radius, 0.0)
+    common.apply_world(video, scene, NAMES)
+    common.apply_camera(video, scene, NAMES, frame)
+    common.apply_render_settings(video, scene, percentage=percentage, samples=samples,
+                                 use_gpu=use_gpu)
+    a = video.animation
+    common_anim.apply_video_settings(scene, a.frames, a.fps, a.file, a.quality,
+                                     frame_end=frame_end)
+
+    text = json.dumps({"doc": voronoi3d.to_json(doc),
+                       "base_dir": str(base_dir) if base_dir is not None else None})
+    _anim_cache.clear()
+    _anim_cache[text] = {"animator": animator, "frame": 1}
+    scene[ANIM_KEY] = text
+    register_handlers()  # auch ohne Oberfläche (scripts/render.py)
+    scene.render.use_lock_interface = True  # Netze ändern sich während des Renderns
+    scene.frame_set(1)
+    for layer in scene.view_layers:
+        layer.update()
+    return animator
+
+
+def export_video(doc, directory: str | Path, scene=None, percentage: int = 100,
+                 samples: int | None = None, use_gpu: bool = True,
+                 frame_end: int | None = None, base_dir=None) -> dict[str, Path]:
+    """Rendert das Video (MP4 oder PNG-Bilder) und schreibt die Parameterdatei daneben.
+
+    ``percentage``, ``samples`` und ``frame_end`` sind für Probeläufe gedacht.
+    """
+    scene = scene or bpy.context.scene
+    doc = voronoi3d.stamp(doc)
+    paths = voronoi3d.animate.video_paths(doc, directory)
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    setup_animation(doc, scene, percentage=percentage, samples=samples, use_gpu=use_gpu,
+                    frame_end=frame_end, base_dir=base_dir)
+    kind = doc.animation.file
+    target = paths["video"] if kind == "mp4" else paths["frames"]
+    common_anim.render_animation(scene, target, kind)
+    voronoi3d.save_document(doc, paths["params"])
+    out = {"params": paths["params"]}
+    out["video" if kind == "mp4" else "frames"] = target
+    return out
 
 
 def describe(doc, geo) -> str:
