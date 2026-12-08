@@ -15,6 +15,8 @@ from .export import write_obj
 from .layers import LayerOutline, Sheet, build_outlines
 from .params import (
     MATERIAL_PRESETS,
+    AnimationParams,
+    DensityParams,
     SCHEMA_VERSION,
     BackgroundParams,
     CameraParams,
@@ -45,9 +47,14 @@ from .storage import (
     to_json,
 )
 from .vector import write_vector
+from . import animate, density  # noqa: E402  (Module für voronoi3d.animate.Animator usw.)
+from .animate import Animator
 
 __all__ = [
+    "Animator",
     "MATERIAL_PRESETS",
+    "AnimationParams",
+    "DensityParams",
     "SCHEMA_VERSION",
     "BackgroundParams",
     "CameraParams",

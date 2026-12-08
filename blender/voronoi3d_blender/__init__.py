@@ -8,6 +8,7 @@ from __future__ import annotations
 import bpy
 
 from . import operators, panels, props
+from . import scene as voronoi_scene
 
 
 def _ensure_scene_initialized():
@@ -39,6 +40,7 @@ def register() -> None:
     props.register()
     operators.register()
     panels.register()
+    voronoi_scene.register_handlers()  # Animation: Platten je Bild
     # Timer: Szenendaten sind während register() noch nicht zugänglich.
     bpy.app.timers.register(_ensure_scene_initialized, first_interval=0.1)
 
@@ -46,6 +48,7 @@ def register() -> None:
 def unregister() -> None:
     if bpy.app.timers.is_registered(_ensure_scene_initialized):
         bpy.app.timers.unregister(_ensure_scene_initialized)
+    voronoi_scene.unregister_handlers()
     panels.unregister()
     operators.unregister()
     props.unregister()

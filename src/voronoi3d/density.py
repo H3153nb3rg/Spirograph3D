@@ -1,26 +1,33 @@
-"""Dichtebild: ein Graustufenbild steuert, wie dicht die Punkte liegen.
+"""Dichtefeld: wo die Punkte dicht liegen (kleine Zellen) und wo weit (große Zellen).
 
-Dunkle Stellen bekommen den Punktabstand ``points.min_distance_mm`` (kleine Zellen),
-weiße Stellen den ``density_range``-fachen Abstand (große Zellen), dazwischen linear.
-Das Bild wird auf das ganze Blatt gestreckt, oben im Bild ist oben auf dem Blatt.
+Jede Quelle (``density.mode``) liefert je Stelle des Blatts einen Wert 0 bis 1: 0 ergibt
+den Punktabstand ``points.min_distance_mm``, 1 den ``density.range``-fachen Abstand.
+Quellen: Graustufenbild, radialer oder linearer Verlauf, Rauschen, Flecken, Wellen
+(Einzelheiten in ``DensityParams``).
+
+Für Videos hängt das Feld zusätzlich von der Zeit ab (``DensityField.at``): Es wandert auf
+einem Kreis, Rauschen verändert sich außerdem selbst; beides kehrt nach dem Video zum
+Anfang zurück (Schleife).
 
 Gelesen werden PNG-Dateien (Graustufen, RGB, Palette, mit oder ohne Alpha, 1 bis 16 bit,
 ohne Interlacing) nur mit numpy und zlib, damit es auch im Python von Blender läuft.
 Farbbilder werden nach Helligkeit umgerechnet, Transparenz zählt als Weiß.
 
-Relative Pfade gelten relativ zu ``base_dir`` (Ordner der Parameterdatei bzw. der
+Relative Bildpfade gelten relativ zu ``base_dir`` (Ordner der Parameterdatei bzw. der
 Blender-Datei); ``//`` am Anfang (Blender-Schreibweise) bedeutet dasselbe.
 """
 
 from __future__ import annotations
 
+import copy
+import math
 import struct
 import zlib
 from pathlib import Path
 
 import numpy as np
 
-from .params import ParameterError, VoronoiDocument
+from .params import DensityParams, ParameterError, VoronoiDocument
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}  # Farbtyp -> Kanäle je Pixel
@@ -121,20 +128,62 @@ def read_png_gray(path: str | Path) -> np.ndarray:
     return np.clip(gray, 0.0, 1.0)
 
 
-class DensityMap:
-    """Faktor für den Punktabstand an jeder Stelle des Blatts (1 bis ``spread``)."""
+def _smooth(x: np.ndarray) -> np.ndarray:
+    return x * x * (3.0 - 2.0 * x)
 
-    def __init__(self, gray: np.ndarray, width_mm: float, height_mm: float, spread: float):
-        self.gray = np.asarray(gray, dtype=float)
-        self.width_mm, self.height_mm = width_mm, height_mm
-        self.spread = float(spread)
 
-    def brightness(self, points: np.ndarray) -> np.ndarray:
-        """Helligkeit bilinear an Blattpunkten (mm, y nach oben)."""
-        points = np.atleast_2d(points)
+def _lattice(ix, iy, iz, table: np.ndarray) -> np.ndarray:
+    h = (ix * 73856093) ^ (iy * 19349663) ^ (iz * 83492791)
+    return table[np.mod(h, len(table))]
+
+
+def value_noise(x: np.ndarray, y: np.ndarray, z: float, table: np.ndarray,
+                z_period: int = 0) -> np.ndarray:
+    """Glattes Rauschen 0..1 im Gitter mit Abstand 1; in z periodisch, wenn ``z_period``."""
+    ix, iy = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
+    iz = math.floor(z)
+    fx, fy, fz = _smooth(x - ix), _smooth(y - iy), _smooth(np.array(z - iz))
+    out = 0.0
+    for dz, wz in ((0, 1 - fz), (1, fz)):
+        kz = (iz + dz) % z_period if z_period else iz + dz
+        v00 = _lattice(ix, iy, kz, table)
+        v10 = _lattice(ix + 1, iy, kz, table)
+        v01 = _lattice(ix, iy + 1, kz, table)
+        v11 = _lattice(ix + 1, iy + 1, kz, table)
+        layer = (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy
+        out = out + wz * layer
+    return out
+
+
+class DensityField:
+    """Faktor für den Punktabstand an jeder Stelle des Blatts (1 bis ``spread``).
+
+    Aufrufbar mit Blattpunkten (mm, y nach oben). ``at(phase, …)`` gibt das Feld zu einem
+    Zeitpunkt des Videos (``phase`` 0 bis 1) zurück.
+    """
+
+    def __init__(self, params: DensityParams, width_mm: float, height_mm: float, seed: int,
+                 gray: np.ndarray | None = None):
+        self.params = params
+        self.width_mm, self.height_mm = float(width_mm), float(height_mm)
+        self.spread = float(params.range)
+        self.gray = None if gray is None else np.asarray(gray, dtype=float)
+        rng = np.random.default_rng([seed, 7919])
+        self.table = rng.random(4096)
+        self.spot_centers = rng.random((params.spots, 2)) * [self.width_mm, self.height_mm]
+        self.phase, self.move, self.cycles = 0.0, 0.0, 0
+
+    def at(self, phase: float, move: float = 0.0, cycles: int = 0) -> "DensityField":
+        out = copy.copy(self)
+        out.phase, out.move, out.cycles = float(phase), float(move), int(cycles)
+        return out
+
+    # ------------------------------------------------------------------ Quellen
+
+    def _image(self, x, y):
         rows, cols = self.gray.shape
-        u = np.clip(points[:, 0] / self.width_mm, 0, 1) * (cols - 1)
-        v = np.clip(1.0 - points[:, 1] / self.height_mm, 0, 1) * (rows - 1)
+        u = np.clip(x / self.width_mm, 0, 1) * (cols - 1)
+        v = np.clip(1.0 - y / self.height_mm, 0, 1) * (rows - 1)
         x0, y0 = np.floor(u).astype(int), np.floor(v).astype(int)
         x1, y1 = np.minimum(x0 + 1, cols - 1), np.minimum(y0 + 1, rows - 1)
         fx, fy = u - x0, v - y0
@@ -142,6 +191,56 @@ class DensityMap:
         top = g[y0, x0] * (1 - fx) + g[y0, x1] * fx
         bottom = g[y1, x0] * (1 - fx) + g[y1, x1] * fx
         return top * (1 - fy) + bottom * fy
+
+    def _raw(self, x, y):
+        p = self.params
+        w, h = self.width_mm, self.height_mm
+        if p.mode == "image":
+            return self._image(x, y)
+        if p.mode == "radial":
+            cx, cy = p.center[0] * w, p.center[1] * h
+            return np.hypot(x - cx, y - cy) / (p.radius * math.hypot(w, h))
+        a = math.radians(p.angle_deg)
+        d = (math.cos(a), math.sin(a))
+        proj = (x - w / 2) * d[0] + (y - h / 2) * d[1]
+        if p.mode == "linear":
+            span = abs(w * d[0]) + abs(h * d[1])
+            return proj / span + 0.5
+        if p.mode == "waves":
+            return 0.5 + 0.5 * np.sin(2 * math.pi * proj / p.scale_mm)
+        if p.mode == "noise":
+            # Zeit: Gitter in z periodisch, das Video kehrt zum Anfang zurück
+            period = 2 * self.cycles
+            z = period * self.phase
+            total, amp, norm, freq = 0.0, 1.0, 0.0, 1.0 / p.scale_mm
+            for octave in range(p.octaves):
+                total = total + amp * value_noise(x * freq + 17.3 * octave,
+                                                  y * freq - 5.1 * octave, z,
+                                                  self.table, period)
+                norm += amp
+                amp *= 0.5
+                freq *= 2.0
+            return (total / norm - 0.5) * 2.2 + 0.5  # Kontrast: Werte nutzen 0..1
+        if p.mode == "spots":
+            sigma = p.spot_size_mm / 2
+            g = np.zeros_like(x)
+            for cx, cy in self.spot_centers:
+                g = g + np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * sigma**2))
+            return 1.0 - g
+        return np.zeros_like(x)
+
+    def brightness(self, points: np.ndarray) -> np.ndarray:
+        """Wert 0 (dicht) bis 1 (weit) nach invert und gamma."""
+        points = np.atleast_2d(np.asarray(points, dtype=float))
+        x, y = points[:, 0], points[:, 1]
+        if self.move and self.cycles:
+            ang = 2 * math.pi * self.cycles * self.phase
+            x = x - self.move * self.width_mm * (math.cos(ang) - 1.0)
+            y = y - self.move * self.height_mm * math.sin(ang)
+        g = np.clip(self._raw(x, y), 0.0, 1.0)
+        if self.params.invert:
+            g = 1.0 - g
+        return g ** self.params.gamma
 
     def factor(self, points: np.ndarray) -> np.ndarray:
         return 1.0 + (self.spread - 1.0) * self.brightness(points)
@@ -159,14 +258,29 @@ def resolve_path(name: str, base_dir: str | Path | None) -> Path:
     return path
 
 
-def load_density(doc: VoronoiDocument, base_dir: str | Path | None = None
-                 ) -> DensityMap | None:
-    """Dichtekarte des Dokuments oder None, wenn kein Dichtebild gesetzt ist."""
-    p = doc.points
-    if not p.density_image:
+def image_path(doc: VoronoiDocument, base_dir: str | Path | None) -> Path | None:
+    if doc.density.mode != "image":
         return None
-    path = resolve_path(p.density_image, base_dir)
-    if not path.is_file():
-        raise ParameterError(f"points.density_image: Datei {str(path)!r} nicht gefunden")
-    w, h = doc.output.size_mm
-    return DensityMap(read_png_gray(path), w, h, p.density_range)
+    return resolve_path(doc.density.image, base_dir)
+
+
+def load_density(doc: VoronoiDocument, base_dir: str | Path | None = None,
+                 size_mm: tuple[float, float] | None = None) -> DensityField | None:
+    """Dichtefeld des Dokuments oder None bei ``mode: none`` (überall gleich dicht).
+
+    ``size_mm``: Blattgröße, Standard ``output.size_mm`` (das Video hat eine eigene).
+    """
+    p = doc.density
+    if p.mode == "none":
+        return None
+    w, h = size_mm or doc.output.size_mm
+    gray = None
+    if p.mode == "image":
+        path = resolve_path(p.image, base_dir)
+        if not path.is_file():
+            raise ParameterError(f"density.image: Datei {str(path)!r} nicht gefunden")
+        gray = read_png_gray(path)
+    return DensityField(p, w, h, doc.seed, gray)
+
+
+DensityMap = DensityField  # alter Name

@@ -22,6 +22,10 @@ P = voronoi3d
 _pts, _cells, _stack, _layer = P.PointsParams(), P.CellsParams(), P.StackParams(), P.LayerParams()
 _light, _cam = P.params.default_lighting(), P.params.default_camera()
 _bg, _out, _vec = P.BackgroundParams(), P.OutputParams(), P.VectorParams()
+_den, _anim = P.DensityParams(), P.AnimationParams()
+
+DENSITY_LABELS = {"none": "Gleichmäßig", "image": "Bild", "radial": "Kreis", "linear": "Verlauf",
+                  "noise": "Rauschen (organisch)", "spots": "Flecken", "waves": "Wellen"}
 
 MATERIAL_LABELS = {"paper": "Papier", "felt": "Filz", "matte_plastic": "Kunststoff matt",
                    "wood": "Holz", "metal": "Metall"}
@@ -132,12 +136,34 @@ class VoronoiSettings(bpy.types.PropertyGroup):
                          description="Abstand der Punkte, bestimmt die Zellgröße")
     relax: _int("Glätten", _pts.relax, min=0, max=20,
                 description="Lloyd-Schritte, gleichen die Zellgrößen an")
-    density_image: StringProperty(name="Dichtebild", subtype="FILE_PATH", default="",
+
+    # Dichte
+    density_mode: EnumProperty(name="Dichte", items=_items(P.DensityParams.MODES, DENSITY_LABELS),
+                               default=_den.mode, update=on_change,
+                               description="Wo die Zellen klein (dicht) und wo groß (weit) sind")
+    density_range: _float("Spreizung", _den.range, min=1.0, max=20.0,
+                          description="Punktabstand an der weitesten Stelle relativ zur dichtesten")
+    density_invert: BoolProperty(name="Umkehren", default=_den.invert, update=on_change,
+                                 description="Dicht und weit tauschen")
+    density_gamma: _float("Gamma", _den.gamma, min=0.1, max=10.0,
+                          description="< 1: mehr weite Bereiche, > 1: mehr dichte")
+    density_image: StringProperty(name="Dichtebild", subtype="FILE_PATH", default=_den.image,
                                   update=on_change,
-                                  description="PNG: dunkel = kleine Zellen, hell = große. "
-                                              "Leer = gleichmäßig")
-    density_range: _float("Spreizung", _pts.density_range, min=1.0, max=20.0,
-                          description="Punktabstand in Weiß relativ zu Schwarz")
+                                  description="Graustufen-PNG: dunkel = kleine Zellen, hell = große")
+    density_center: FloatVectorProperty(name="Mitte", size=2, default=tuple(_den.center),
+                                         min=-1.0, max=2.0, subtype="XYZ", step=1,
+                                         update=on_change,
+                                         description="Relativ zum Blatt: 0 0 links unten, 1 1 rechts oben")
+    density_radius: _float("Radius", _den.radius, min=0.01, max=2.0,
+                           description="Anteil der Blattdiagonale, ab dem es weit ist")
+    density_angle_deg: _float("Richtung", _den.angle_deg, soft_min=-180, soft_max=360,
+                              description="0 = links dicht, rechts weit")
+    density_scale_mm: _mm("Strukturgröße mm", _den.scale_mm, min=5.0, soft_max=1000.0,
+                          description="Rauschen: Größe der Strukturen, Wellen: Abstand")
+    density_octaves: _int("Feinheit", _den.octaves, min=1, max=6,
+                          description="Lagen des Rauschens: mehr = feinere Ränder")
+    density_spots: _int("Flecken", _den.spots, min=1, max=64)
+    density_spot_size_mm: _mm("Fleckgröße mm", _den.spot_size_mm, min=5.0, soft_max=500.0)
 
     # Zellen
     margin_mm: _mm("Rand mm", _cells.margin_mm, soft_max=100.0)
@@ -216,6 +242,45 @@ class VoronoiSettings(bpy.types.PropertyGroup):
     vector_format: EnumProperty(name="Format", items=[("svg", "SVG", ""), ("pdf", "PDF", ""),
                                                       ("both", "SVG und PDF", "")],
                                 default="both")
+
+    # Animation (ändert das Standbild nicht, daher ohne on_change)
+    anim_width_px: IntProperty(name="Breite px", default=_anim.width_px, min=16, max=8192, step=2)
+    anim_height_px: IntProperty(name="Höhe px", default=_anim.height_px, min=16, max=8192, step=2)
+    anim_fps: IntProperty(name="Bilder pro Sekunde", default=_anim.fps, min=1, max=120)
+    anim_duration_s: FloatProperty(name="Dauer s", default=_anim.duration_s, min=0.1, soft_max=120)
+    anim_drift_mm: FloatProperty(name="Wandern mm", default=_anim.drift_mm, min=0.0, soft_max=50,
+                                 description="Wie weit die Punkte im fließenden Feld wandern")
+    anim_drift_scale_mm: FloatProperty(name="Strömung mm", default=_anim.drift_scale_mm,
+                                       min=5.0, soft_max=1000,
+                                       description="Wellenlänge des Felds: groß = ganze Bereiche "
+                                                   "bewegen sich gemeinsam")
+    anim_drift_cycles: IntProperty(name="Umläufe Wandern", default=_anim.drift_cycles, min=0,
+                                   max=100)
+    anim_density_move: FloatProperty(name="Dichte wandert", default=_anim.density_move,
+                                     min=0.0, max=1.0, subtype="FACTOR",
+                                     description="Radius der Kreisbahn des Dichtefelds "
+                                                 "(Anteil des Blatts); Zellen entstehen und vergehen")
+    anim_density_cycles: IntProperty(name="Umläufe Dichte", default=_anim.density_cycles,
+                                     min=0, max=100)
+    anim_breathe: FloatProperty(name="Atmen", default=_anim.breathe, min=0.0, max=1.0,
+                                subtype="FACTOR",
+                                description="Um diesen Anteil werden die Löcher periodisch kleiner")
+    anim_breathe_cycles: IntProperty(name="Atemzüge", default=_anim.breathe_cycles, min=0,
+                                     max=100)
+    anim_fade: FloatProperty(name="Übergang", default=_anim.fade, min=0.01, max=1.0,
+                             subtype="FACTOR",
+                             description="Wie sanft Löcher entstehen und vergehen")
+    anim_engine: EnumProperty(name="Renderer", items=_items(P.OutputParams.ENGINES,
+                              {"cycles": "Cycles (fotorealistisch)", "eevee": "Eevee (schnell)"}),
+                              default=_anim.engine)
+    anim_render_samples: IntProperty(name="Samples", default=_anim.render_samples, min=1,
+                                     soft_max=8192)
+    anim_file: EnumProperty(name="Datei", items=_items(P.AnimationParams.FILES,
+                            {"mp4": "MP4 (H.264)", "png": "PNG-Einzelbilder"}),
+                            default=_anim.file)
+    anim_quality: EnumProperty(name="Qualität", items=_items(P.AnimationParams.QUALITIES, {
+        "high": "Hoch", "perceptually_lossless": "Verlustfrei wirkend", "medium": "Mittel"}),
+        default=_anim.quality)
 
 
 CLASSES = (VoronoiLayer, VoronoiSettings)

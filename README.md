@@ -377,8 +377,9 @@ Zweiter Generator: 4 bis 12 dünne Platten liegen übereinander, ihre Löcher en
 aus Voronoi-Zellen. Licht von schräg oben wirft die Kanten jeder Platte als Schatten
 auf die Ebenen darunter. Parameterformat, Speichern und Parameter in den Bilddateien
 folgen denselben Regeln wie spiro3d (gemeinsamer Kern `printcore`). Längen in mm auf
-dem Blatt. Beispiele: [`examples/voronoi-ozean.json`](examples/voronoi-ozean.json) und mit Dichtebild
-[`examples/voronoi-verlauf.json`](examples/voronoi-verlauf.json).
+dem Blatt. Beispiele: [`examples/voronoi-ozean.json`](examples/voronoi-ozean.json), mit Dichtebild
+[`examples/voronoi-verlauf.json`](examples/voronoi-verlauf.json) und als Video mit
+organischem Rauschen [`examples/voronoi-stroemung.json`](examples/voronoi-stroemung.json).
 
 ```bash
 python -m voronoi3d new out/ozean.json            # Beispiel mit allen Standardwerten
@@ -386,16 +387,19 @@ python -m voronoi3d check out/ozean.json --cells  # prüfen, Zellen und Löcher 
 python -m voronoi3d obj out/ozean.json            # Platten als OBJ (mm)
 python -m voronoi3d svg out/ozean.json            # Ebenen als SVG, Parameter eingebettet
 python -m voronoi3d pdf out/ozean.json
+python -m voronoi3d frames out/ozean.json --every 10   # Animation: Draufsicht je Bild (SVG)
 ```
 
 | Gruppe | Inhalt |
 | --- | --- |
-| `points` | `distribution` (`poisson`, `random`, `jitter_grid`), `min_distance_mm` (Zellgröße), `relax` (Lloyd-Schritte), `density_image`, `density_range` (Dichtebild, siehe unten) |
+| `points` | `distribution` (`poisson`, `random`, `jitter_grid`), `min_distance_mm` (Zellgröße), `relax` (Lloyd-Schritte) |
+| `density` | Dichtefeld: wo die Zellen klein und wo sie groß sind, siehe unten |
 | `cells` | `margin_mm` (Rand ohne Löcher), `edge_holes` (`clip` oder `drop`), `min_hole_area_mm2`, `segment_mm` (Feinheit der Rundungen) |
 | `stack` | `spacing_mm` (Luft zwischen zwei Platten), `thickness_mm`, `bevel_mm` (Kantenfase, nur im Render) |
 | `layers` | Liste von unten nach oben, jede Ebene mit allen Werten, siehe unten |
 | `lighting`, `camera`, `background`, `output` | wie spiro3d; Standard hier: Kamera senkrecht von oben, kein Schattenfänger |
 | `vector` | `style` (`fill` oder `cut`), `stroke_mm`, `one_file_per_layer` |
+| `animation` | Video, siehe unten |
 
 | Ebene | Bedeutung |
 | --- | --- |
@@ -412,16 +416,51 @@ python -m voronoi3d pdf out/ozean.json
 Der Schatten einer Kante fällt um (Abstand + Dicke) / tan(Lichthöhe) neben die Kante;
 `check` zeigt den Wert an.
 
-**Dichtebild**: `points.density_image` ist ein PNG (Graustufen oder Farbe, 1 bis 16 bit),
-das auf das ganze Blatt gestreckt wird. Dunkle Stellen bekommen den Punktabstand
-`min_distance_mm` (kleine Zellen), weiße den `density_range`-fachen (große Zellen),
-dazwischen linear; Transparenz zählt als Weiß. Das Bild wirkt auf die Grundzellen und
-ebenso auf Ebenen mit eigenen oder geteilten Zellen. Relative Pfade gelten vom Ordner der Parameterdatei aus
-(in Blender vom Ordner der .blend-Datei; `//` am Anfang ist erlaubt). Das Glätten
-(`relax`) gewichtet nach der Dichte und ebnet den Verlauf daher nicht ein. Das Bild
-selbst steht nicht in den exportierten Dateien, nur sein Pfad: Wer ein Motiv weitergibt,
-gibt das PNG mit. Tipp: In dichten Bereichen werden die Zellen klein, die Stege
-(`web_mm`) bleiben gleich breit; dort entstehen daher kleinere oder gar keine Löcher.
+**Dichte** (`density`): Jede Stelle des Blatts bekommt einen Wert 0 bis 1. Bei 0 gilt
+der Punktabstand `points.min_distance_mm` (kleine Zellen), bei 1 der `range`-fache
+(große Zellen), dazwischen nach `gamma` gekrümmt (< 1 mehr weite, > 1 mehr dichte
+Bereiche). `invert` tauscht dicht und weit. Die Dichte wirkt auf die Grundzellen und
+ebenso auf Ebenen mit eigenen oder geteilten Zellen; das Glätten (`relax`) gewichtet
+nach ihr und ebnet sie daher nicht ein.
+
+| `mode` | Wert 0 (dicht) bis 1 (weit) | Parameter |
+| --- | --- | --- |
+| `none` | überall gleich (Standard) | |
+| `image` | Graustufen eines PNG, dunkel = dicht | `image` |
+| `radial` | dicht in der Mitte, weit ab dem Radius | `center` `[x, y]` relativ zum Blatt (0 0 links unten), `radius` (Anteil der Diagonale) |
+| `linear` | Verlauf | `angle_deg` (0 = links dicht, rechts weit) |
+| `noise` | organisches Rauschen, Lage aus dem Seed | `scale_mm` (Strukturgröße), `octaves` (Feinheit 1 bis 6) |
+| `spots` | dichte Flecken, Lage aus dem Seed | `spots` (Anzahl), `spot_size_mm` |
+| `waves` | Wellenbänder | `scale_mm` (Abstand), `angle_deg` |
+
+Das PNG bei `image` (Graustufen oder Farbe, 1 bis 16 bit) wird auf das ganze Blatt
+gestreckt; Transparenz zählt als Weiß. Relative Pfade gelten vom Ordner der
+Parameterdatei aus (in Blender vom Ordner der .blend-Datei; `//` am Anfang ist erlaubt).
+Das Bild selbst steht nicht in den exportierten Dateien, nur sein Pfad: Wer ein Motiv
+weitergibt, gibt das PNG mit. Tipp: In dichten Bereichen werden die Zellen klein, die
+Stege (`web_mm`) bleiben gleich breit; dort entstehen daher kleinere oder gar keine Löcher.
+
+Dateien mit `schema_version` 1 (`points.density_image`, `points.density_range`) werden
+beim Laden umgestellt.
+
+**Animation** (`animation`): ein Video, in dem sich die Schichten in der Ebene verändern;
+Kamera und Licht stehen still. Das Video ist eine Schleife: Alle Abläufe laufen
+ganzzahlig oft durch (`*_cycles`), das letzte Bild geht nahtlos ins erste über.
+
+| Wert | Bedeutung |
+| --- | --- |
+| `width_px`, `height_px`, `fps`, `duration_s` | Videoformat (Standard 4K, 30 fps, 12 s). Das Blatt im Video: lange Seite wie im Druck, kurze nach dem Seitenverhältnis, die Zellen sind also so groß wie im Druck |
+| `drift_mm`, `drift_scale_mm`, `drift_cycles` | **Position**: die Punkte wandern bis zu `drift_mm` in einem fließenden Feld mit Wellenlänge `drift_scale_mm`; Nachbarn bewegen sich gemeinsam |
+| `density_move`, `density_cycles` | **Anzahl**: das Dichtefeld wandert auf einem Kreis (Radius als Anteil des Blatts), `noise` verändert sich zusätzlich selbst. Wo es dichter wird, entstehen Zellen, wo es lichter wird, vergehen sie. Wirkt nur mit einer Dichte (`mode` nicht `none`) |
+| `fade` | **Größe**: wie sanft Löcher aus dem Nichts wachsen und wegschrumpfen (0.01 bis 1) |
+| `breathe`, `breathe_cycles` | Löcher pulsieren: werden periodisch um diesen Anteil kleiner, jedes mit eigener Phase |
+| `engine`, `render_samples`, `file` (`mp4`, `png`), `quality` | wie Spiro3D |
+
+Technik: Jede Punktquelle hat einen festen Vorrat an Punkten mit einer Rangfolge
+(„weitester Punkt zuerst“). Die Dichte bestimmt, bis zu welchem Rang Punkte aktiv sind;
+die Zellen sind gewichtete Voronoi-Zellen (Power-Diagramm), in denen ein neuer Punkt
+mit kleinem Gewicht beginnt. So wachsen Zellen und Löcher stetig, nichts springt.
+`python -m voronoi3d frames` zeigt die Bilder ohne Blender als SVG oder PDF.
 
 **In Blender** (Add-on Voronoi3D, Reiter **Voronoi3D** in der Seitenleiste): gleiche
 Bedienung wie Spiro3D, dazu eine Ebenenliste (oberste Ebene oben) mit Hinzufügen
@@ -436,9 +475,15 @@ Metall- und Streuwerte; danach lassen sich alle drei frei ändern.
   ganzen Blatt gleich. `key_size` bestimmt wie bei Spiro3D die Weichheit,
   `key_strength` 1 macht eine weiße Fläche, die senkrecht zum Licht steht, gerade weiß.
 - Die Kamera zeigt von oben genau das Blatt; Einheit in Blender ist der Meter.
-- Nur Formänderungen (Punkte, Zellen, Stapel, Stege, Rundungen, Lochanteil, Format)
-  berechnen die Platten neu, bei A2 einige Sekunden. Farbe, Material, Licht und Kamera
-  ändern sich sofort.
+- Nur Formänderungen (Punkte, Dichte, Zellen, Stapel, Stege, Rundungen, Lochanteil,
+  Format) berechnen die Platten neu, bei A2 einige Sekunden. Farbe, Material, Licht und
+  Kamera ändern sich sofort.
+- Panel *Dichte*: Modus und nur die Regler, die zu ihm gehören.
+- Panel *Animation (Video)*: *Animation vorbereiten* legt das Video in die Zeitleiste
+  (Leertaste spielt ab; jedes Bild wird neu berechnet, das Abspielen ist daher langsam,
+  Pfeiltasten springen Bild für Bild). Jede Änderung an einem Regler kehrt zum
+  Standbild zurück. *Video rendern und speichern* schreibt MP4 oder PNG-Bilder; lange
+  Videos besser ohne Oberfläche mit `scripts/render.py --video` (wie bei Spiro3D).
 
 ## Blender-Add-on
 

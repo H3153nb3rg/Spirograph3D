@@ -30,7 +30,7 @@ check = printcore.check
 check_choice = printcore.check_choice
 check_color = printcore.check_color
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: Dichte im eigenen Abschnitt density, Abschnitt animation
 GENERATOR_NAME = "voronoi3d"
 MAX_LAYERS = 32
 
@@ -49,19 +49,79 @@ class PointsParams(Section):
     distribution: str = "poisson"  # poisson: gleichmäßig organisch
     min_distance_mm: float = 14.0  # Abstand der Punkte, bestimmt die Zellgröße
     relax: int = 2  # Lloyd-Schritte, glätten ungleiche Zellen
-    density_image: str = ""  # PNG: dunkel = dichte Punkte, hell = weite; "" = gleichmäßig
-    density_range: float = 3.0  # Punktabstand in Weiß relativ zu Schwarz (min_distance_mm)
 
     def validate(self) -> None:
         check_choice(self.distribution, self.DISTRIBUTIONS, "points.distribution")
-        check(isinstance(self.density_image, str), "points.density_image",
-              "Dateipfad als Text, leer für keinen")
-        check(_number(self.density_range) and 1.0 <= self.density_range <= 20.0,
-              "points.density_range", "muss in [1, 20] liegen")
         check(_number(self.min_distance_mm) and self.min_distance_mm >= 1.0,
               "points.min_distance_mm", "mindestens 1 mm")
         check(isinstance(self.relax, int) and 0 <= self.relax <= 20, "points.relax",
               "ganze Zahl in [0, 20]")
+
+
+def _pair(value, path: str, lo: float, hi: float) -> list:
+    check(isinstance(value, (list, tuple)) and len(value) == 2
+          and all(_number(v) and lo <= v <= hi for v in value), path,
+          f"zwei Zahlen [x, y] in [{lo:g}, {hi:g}]")
+    return [float(v) for v in value]
+
+
+@dataclass
+class DensityParams(Section):
+    """Dichtefeld: wo die Zellen klein (dicht) und wo sie groß (weit) sind.
+
+    Jede Quelle liefert einen Wert 0 bis 1 je Stelle des Blatts: 0 ergibt den
+    Punktabstand ``points.min_distance_mm``, 1 den ``range``-fachen Abstand, dazwischen
+    nach ``gamma`` gekrümmt. ``invert`` tauscht dicht und weit.
+
+    * ``none``: überall gleich dicht
+    * ``image``: Graustufen-PNG (dunkel = dicht), auf das Blatt gestreckt
+    * ``radial``: dicht in ``center``, weit ab ``radius`` (Anteil der Blattdiagonale)
+    * ``linear``: Verlauf in Richtung ``angle_deg`` (0 = von links dicht nach rechts weit)
+    * ``noise``: organisches Rauschen mit Strukturgröße ``scale_mm`` und ``octaves`` Lagen
+    * ``spots``: ``spots`` dichte Flecken der Größe ``spot_size_mm``, Lage aus dem Seed
+    * ``waves``: Wellenbänder mit Abstand ``scale_mm`` in Richtung ``angle_deg``
+
+    ``center`` ist relativ zum Blatt: [0, 0] links unten, [1, 1] rechts oben.
+    """
+
+    section: ClassVar[str] = "density"
+    MODES: ClassVar[tuple] = ("none", "image", "radial", "linear", "noise", "spots", "waves")
+
+    mode: str = "none"
+    range: float = 3.0  # Punktabstand bei Wert 1 relativ zu Wert 0
+    invert: bool = False
+    gamma: float = 1.0  # < 1: mehr weite Bereiche, > 1: mehr dichte
+    image: str = ""  # nur image: PNG-Pfad, relativ zur Parameterdatei
+    center: list = field(default_factory=lambda: [0.5, 0.5])  # radial
+    radius: float = 0.5  # radial, Anteil der Blattdiagonale
+    angle_deg: float = 0.0  # linear, waves
+    scale_mm: float = 120.0  # noise: Strukturgröße, waves: Wellenabstand
+    octaves: int = 3  # noise
+    spots: int = 5  # spots
+    spot_size_mm: float = 80.0  # spots
+
+    def validate(self) -> None:
+        check_choice(self.mode, self.MODES, "density.mode")
+        check(_number(self.range) and 1.0 <= self.range <= 20.0, "density.range",
+              "muss in [1, 20] liegen")
+        check(isinstance(self.invert, bool), "density.invert", "true oder false")
+        check(_number(self.gamma) and 0.1 <= self.gamma <= 10.0, "density.gamma",
+              "muss in [0.1, 10] liegen")
+        check(isinstance(self.image, str), "density.image", "Dateipfad als Text")
+        check(self.mode != "image" or self.image, "density.image",
+              "bei mode image ist ein Bild nötig")
+        self.center = _pair(self.center, "density.center", -1.0, 2.0)
+        check(_number(self.radius) and 0.01 <= self.radius <= 2.0, "density.radius",
+              "muss in [0.01, 2] liegen")
+        check(_number(self.angle_deg), "density.angle_deg", "muss eine Zahl sein")
+        check(_number(self.scale_mm) and self.scale_mm >= 5.0, "density.scale_mm",
+              "mindestens 5 mm")
+        check(isinstance(self.octaves, int) and 1 <= self.octaves <= 6, "density.octaves",
+              "ganze Zahl in [1, 6]")
+        check(isinstance(self.spots, int) and 1 <= self.spots <= 64, "density.spots",
+              "ganze Zahl in [1, 64]")
+        check(_number(self.spot_size_mm) and self.spot_size_mm >= 5.0,
+              "density.spot_size_mm", "mindestens 5 mm")
 
 
 @dataclass
@@ -209,6 +269,81 @@ class VectorParams(Section):
               "true oder false")
 
 
+@dataclass
+class AnimationParams(Section):
+    """Video: Die Schichten verändern sich in der Ebene, Kamera und Licht stehen still.
+
+    * Position: Die Punkte wandern um bis zu ``drift_mm`` in einem fließenden Feld mit
+      Wellenlänge ``drift_scale_mm``; benachbarte Zellen bewegen sich gemeinsam.
+    * Anzahl: Das Dichtefeld wandert auf einem Kreis mit Radius ``density_move``
+      (Anteil des Blatts); ``noise`` verändert sich zusätzlich selbst. Wo es dichter
+      wird, entstehen Zellen, wo es lichter wird, verschwinden sie.
+    * Größe: Neue Löcher wachsen aus dem Nichts, verschwindende schrumpfen weg
+      (Übergangsbreite ``fade``). ``breathe`` lässt alle Löcher zusätzlich pulsieren
+      (Anteil, um den sie kleiner werden; jedes Loch mit eigener Phase).
+
+    Alle Bewegungen laufen ganzzahlig oft durch (``*_cycles``), das letzte Bild geht
+    nahtlos in das erste über: Das Video ist eine Schleife.
+
+    Die Blattgröße im Video: Die lange Seite ist die lange Seite des Druckformats, die
+    kurze folgt dem Seitenverhältnis des Videos. Die Zellen sind also so groß wie im Druck.
+    """
+
+    section: ClassVar[str] = "animation"
+    FILES: ClassVar[tuple] = ("mp4", "png")
+    QUALITIES: ClassVar[tuple] = ("high", "perceptually_lossless", "medium")
+
+    width_px: int = 3840  # 4K UHD
+    height_px: int = 2160
+    fps: int = 30
+    duration_s: float = 12.0
+    drift_mm: float = 6.0
+    drift_scale_mm: float = 150.0
+    drift_cycles: int = 1
+    density_move: float = 0.06
+    density_cycles: int = 1
+    breathe: float = 0.0
+    breathe_cycles: int = 2
+    fade: float = 0.5
+    engine: str = "cycles"
+    render_samples: int = 64
+    file: str = "mp4"
+    quality: str = "high"
+
+    def validate(self) -> None:
+        for name in ("width_px", "height_px"):
+            value = getattr(self, name)
+            check(isinstance(value, int) and 16 <= value <= 8192 and value % 2 == 0,
+                  f"animation.{name}", "gerade ganze Zahl in [16, 8192]")
+        check(isinstance(self.fps, int) and 1 <= self.fps <= 120, "animation.fps",
+              "ganze Zahl in [1, 120]")
+        check(_number(self.duration_s) and self.duration_s > 0, "animation.duration_s",
+              "muss größer als 0 sein")
+        check(_number(self.drift_mm) and self.drift_mm >= 0, "animation.drift_mm",
+              "darf nicht negativ sein")
+        check(_number(self.drift_scale_mm) and self.drift_scale_mm >= 5,
+              "animation.drift_scale_mm", "mindestens 5 mm")
+        check(_number(self.density_move) and 0 <= self.density_move <= 1,
+              "animation.density_move", "muss in [0, 1] liegen")
+        check(_number(self.breathe) and 0 <= self.breathe <= 1, "animation.breathe",
+              "muss in [0, 1] liegen")
+        check(_number(self.fade) and 0.01 <= self.fade <= 1, "animation.fade",
+              "muss in [0.01, 1] liegen")
+        for name in ("drift_cycles", "density_cycles", "breathe_cycles"):
+            value = getattr(self, name)
+            check(isinstance(value, int) and 0 <= value <= 100, f"animation.{name}",
+                  "ganze Zahl in [0, 100]")
+        check_choice(self.engine, OutputParams.ENGINES, "animation.engine")
+        check(isinstance(self.render_samples, int) and self.render_samples >= 1,
+              "animation.render_samples", "mindestens 1")
+        check_choice(self.file, self.FILES, "animation.file")
+        check_choice(self.quality, self.QUALITIES, "animation.quality")
+
+    @property
+    def frames(self) -> int:
+        return max(1, round(self.duration_s * self.fps))
+
+
 def default_layers() -> list[LayerParams]:
     """Grundplatte und sechs Ebenen, dunkel unten, hell oben.
 
@@ -247,6 +382,7 @@ class VoronoiDocument:
     created: str | None = None  # ISO 8601 mit Zeitzone, wird beim Speichern gesetzt
     generator: GeneratorInfo = field(default_factory=lambda: GeneratorInfo(name=GENERATOR_NAME))
     points: PointsParams = field(default_factory=PointsParams)
+    density: DensityParams = field(default_factory=DensityParams)
     cells: CellsParams = field(default_factory=CellsParams)
     stack: StackParams = field(default_factory=StackParams)
     layers: list = field(default_factory=default_layers)
@@ -255,9 +391,11 @@ class VoronoiDocument:
     background: BackgroundParams = field(default_factory=BackgroundParams)
     output: OutputParams = field(default_factory=OutputParams)
     vector: VectorParams = field(default_factory=VectorParams)
+    animation: AnimationParams = field(default_factory=AnimationParams)
 
     SECTIONS: ClassVar[dict] = {
         "points": PointsParams,
+        "density": DensityParams,
         "cells": CellsParams,
         "stack": StackParams,
         "lighting": LightingParams,
@@ -265,6 +403,7 @@ class VoronoiDocument:
         "background": BackgroundParams,
         "output": OutputParams,
         "vector": VectorParams,
+        "animation": AnimationParams,
     }
     # Abschnitte, deren Standard sich vom gemeinsamen Standard unterscheidet.
     SECTION_DEFAULTS: ClassVar[dict] = {"lighting": default_lighting, "camera": default_camera}
@@ -288,10 +427,10 @@ class VoronoiDocument:
             "title": self.title,
             "seed": self.seed,
         }
-        for name in ("points", "cells", "stack"):
+        for name in ("points", "density", "cells", "stack"):
             data[name] = getattr(self, name).to_dict()
         data["layers"] = [layer.to_dict() for layer in self.layers]
-        for name in ("lighting", "camera", "background", "output", "vector"):
+        for name in ("lighting", "camera", "background", "output", "vector", "animation"):
             data[name] = getattr(self, name).to_dict()
         return data
 
@@ -307,6 +446,8 @@ class VoronoiDocument:
         generator = GeneratorInfo.from_dict(data.get("generator"), default_name=GENERATOR_NAME)
         check(generator.name == GENERATOR_NAME, "generator.name",
               f"{generator.name!r} ist keine voronoi3d-Datei")
+        if version == 1:
+            data = _upgrade_v1(data)
 
         known = {"generator", "created", "title", "seed", "layers", *cls.SECTIONS}
         unknown = sorted(set(data) - known)
@@ -328,6 +469,23 @@ class VoronoiDocument:
                 kwargs[name] = _section_with_defaults(section_cls, data[name],
                                                       cls.SECTION_DEFAULTS.get(name))
         return cls(**kwargs)
+
+
+def _upgrade_v1(data: dict) -> dict:
+    """Version 1: Dichtebild stand in points (density_image, density_range)."""
+    points = data.get("points")
+    if not isinstance(points, dict):
+        return data
+    points = dict(points)
+    image = points.pop("density_image", "")
+    spread = points.pop("density_range", None)
+    data["points"] = points
+    if image or spread is not None:
+        density = {"mode": "image" if image else "none", "image": image or ""}
+        if spread is not None:
+            density["range"] = spread
+        data["density"] = density
+    return data
 
 
 def _section_with_defaults(section_cls, data, default_factory):

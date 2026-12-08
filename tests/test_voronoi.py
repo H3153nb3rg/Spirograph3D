@@ -375,8 +375,8 @@ def test_density_image_makes_dark_areas_dense(tmp_path):
     _write_gray_png(tmp_path / "dichte.png", gray)
     doc = small_doc()
     doc.points.min_distance_mm = 8.0
-    doc.points.density_image = "dichte.png"
-    doc.points.density_range = 3.0
+    doc.density.mode, doc.density.image = "image", "dichte.png"
+    doc.density.range = 3.0
     _, outlines = v.build_outlines(doc, base_dir=tmp_path)
     cells = outlines[0].cells
     assert sum(area(c) for c in cells) == pytest.approx(148 * 210, rel=1e-9)
@@ -389,8 +389,8 @@ def test_density_image_makes_dark_areas_dense(tmp_path):
 def test_density_range_one_changes_nothing_but_the_algorithm(tmp_path):
     _write_gray_png(tmp_path / "grau.png", np.full((4, 4), 128))
     doc = small_doc()
-    doc.points.density_image = str(tmp_path / "grau.png")  # absoluter Pfad
-    doc.points.density_range = 1.0
+    doc.density.mode, doc.density.image = "image", str(tmp_path / "grau.png")  # absoluter Pfad
+    doc.density.range = 1.0
     _, outlines = v.build_outlines(doc)
     d = np.array([c.mean(axis=0) for c in outlines[0].cells])
     # alle Punkte halten den Mindestabstand ein
@@ -407,7 +407,7 @@ def test_density_thins_other_distributions(tmp_path, kind):
     doc.points.distribution = kind
     doc.points.min_distance_mm = 8.0
     doc.points.relax = 0
-    doc.points.density_image = "//d.png"  # Blender-Schreibweise
+    doc.density.mode, doc.density.image = "image", "//d.png"  # Blender-Schreibweise
     _, outlines = v.build_outlines(doc, base_dir=tmp_path)
     centers = np.array([c.mean(axis=0) for c in outlines[0].cells])
     assert (centers[:, 0] < 50).sum() > 2 * (centers[:, 0] > 98).sum()
@@ -415,8 +415,8 @@ def test_density_thins_other_distributions(tmp_path, kind):
 
 def test_missing_density_image_is_a_parameter_error(tmp_path):
     doc = small_doc()
-    doc.points.density_image = "fehlt.png"
-    with pytest.raises(v.ParameterError, match="points.density_image"):
+    doc.density.mode, doc.density.image = "image", "fehlt.png"
+    with pytest.raises(v.ParameterError, match="density.image"):
         v.build_outlines(doc, base_dir=tmp_path)
 
 
@@ -424,6 +424,167 @@ def test_cli_resolves_density_next_to_the_file(tmp_path, capsys):
     gray = np.zeros((4, 4), dtype=np.uint8)
     _write_gray_png(tmp_path / "d.png", gray)
     doc = small_doc()
-    doc.points.density_image = "d.png"
+    doc.density.mode, doc.density.image = "image", "d.png"
     path = v.save_document(doc, tmp_path / "m.json")
     assert main(["check", str(path), "--cells"]) == 0
+
+
+# --------------------------------------------------------------------------- Dichte-Modi
+
+
+def _field(**kw):
+    p = v.DensityParams(**kw)
+    p.validate()
+    return v.density.DensityField(p, 200.0, 100.0, seed=3)
+
+
+def test_radial_is_dense_in_the_center():
+    f = _field(mode="radial", center=[0.5, 0.5], radius=0.3, range=4.0)
+    assert f(np.array([[100.0, 50.0]]))[0] == pytest.approx(1.0)
+    assert f(np.array([[0.0, 0.0]]))[0] == pytest.approx(4.0)
+
+
+def test_linear_direction_invert_and_gamma():
+    pts = np.array([[0.0, 50.0], [100.0, 50.0], [200.0, 50.0]])
+    f = _field(mode="linear", angle_deg=0.0, range=3.0)
+    assert np.all(np.diff(f(pts)) > 0)  # links dicht, rechts weit
+    assert np.all(np.diff(_field(mode="linear", angle_deg=180.0)(pts)) < 0)
+    assert np.all(np.diff(_field(mode="linear", invert=True)(pts)) < 0)
+    mid = _field(mode="linear", gamma=2.0).brightness(pts)[1]
+    assert mid == pytest.approx(0.25, abs=0.02)
+
+
+@pytest.mark.parametrize("mode", ["noise", "spots", "waves"])
+def test_procedural_modes_vary_and_depend_on_seed(mode):
+    xs, ys = np.meshgrid(np.linspace(0, 200, 30), np.linspace(0, 100, 15))
+    pts = np.c_[xs.ravel(), ys.ravel()]
+    f = _field(mode=mode, scale_mm=40.0, spot_size_mm=30.0)
+    b = f.brightness(pts)
+    assert b.min() >= 0 and b.max() <= 1 and b.max() - b.min() > 0.5
+    if mode != "waves":
+        p = v.DensityParams(mode=mode, scale_mm=40.0, spot_size_mm=30.0)
+        other = v.density.DensityField(p, 200.0, 100.0, seed=4).brightness(pts)
+        assert not np.allclose(b, other)
+
+
+def test_noise_field_loops_in_time():
+    f = _field(mode="noise", scale_mm=40.0)
+    pts = np.random.default_rng(0).uniform(0, 100, (50, 2))
+    a, b = f.at(0.0, 0.1, 2)(pts), f.at(1.0, 0.1, 2)(pts)
+    assert np.allclose(a, b)
+    assert not np.allclose(a, f.at(0.3, 0.1, 2)(pts))
+
+
+def test_density_mode_changes_the_cells():
+    plain = v.build_geometry(small_doc(), meshes=False).layers[1].outline
+    doc = small_doc()
+    doc.density.mode, doc.density.center, doc.density.range = "radial", [0.0, 0.0], 4.0
+    dense = v.build_geometry(doc, meshes=False).layers[1].outline
+    near = [area(c) for c in dense.cells if c.mean(axis=0).sum() < 120]
+    far = [area(c) for c in dense.cells if c.mean(axis=0).sum() > 250]
+    assert np.mean(near) < np.mean(far)
+    assert len(dense.cells) != len(plain.cells)
+
+
+def test_version_1_files_are_upgraded():
+    data = small_doc().to_dict()
+    data["schema_version"] = 1
+    del data["density"], data["animation"]
+    data["points"]["density_image"] = "dichte.png"
+    data["points"]["density_range"] = 5.0
+    doc = v.VoronoiDocument.from_dict(data)
+    assert (doc.density.mode, doc.density.image, doc.density.range) == ("image", "dichte.png", 5.0)
+    assert doc.to_dict()["schema_version"] == v.SCHEMA_VERSION
+    assert "density_image" not in doc.to_dict()["points"]
+
+
+# --------------------------------------------------------------------------- Animation
+
+
+def test_power_cells_without_weights_are_voronoi_cells():
+    from voronoi3d.cells import power_cells
+
+    rng = np.random.default_rng(1)
+    sites = rng.uniform(0, 100, (40, 2))
+    region = rectangle(0, 0, 100, 100)
+    plain = v.voronoi_cells(sites, region)
+    power = power_cells(sites, np.zeros(40), region)
+    assert [round(area(c), 6) for c in plain] == [round(area(c), 6) for c in power]
+    weights = np.zeros(40)
+    weights[0] = -400.0  # leichter Punkt: kleinere Zelle
+    assert area(power_cells(sites, weights, region)[0]) < area(plain[0])
+    assert sum(area(c) for c in power_cells(sites, weights, region)) == pytest.approx(1e4)
+
+
+def anim_doc(**kw) -> v.VoronoiDocument:
+    doc = small_doc()
+    doc.density.mode, doc.density.scale_mm = "noise", 60.0
+    a = doc.animation
+    a.width_px, a.height_px, a.fps, a.duration_s = 320, 240, 4, 3.0
+    a.density_move, a.breathe = 0.2, 0.3
+    for key, value in kw.items():
+        setattr(a, key, value)
+    return doc
+
+
+def _holes(outline):
+    return [h for h in outline.holes if h is not None]
+
+
+def test_video_sheet_matches_pixels_and_long_side():
+    anim = v.Animator(anim_doc())
+    assert anim.doc.output.pixels == (320, 240)
+    w, h = anim.doc.output.size_mm
+    assert max(w, h) == pytest.approx(max(small_doc().output.size_mm), rel=0.01)
+    assert w / h == pytest.approx(320 / 240, rel=0.01)
+
+
+def test_animation_loops_and_changes():
+    doc = anim_doc()
+    anim = v.Animator(doc)
+    n = doc.animation.frames
+    first = anim.outlines(1)[1]
+    after = anim.outlines(n + 1)[1]  # Bild nach dem letzten = Bild 1
+    for a, b in zip(first, after):
+        assert len(a.cells) == len(b.cells)
+        assert sum(area(h) for h in _holes(a)) == pytest.approx(sum(area(h) for h in _holes(b)))
+    middle = anim.outlines(n // 2 + 1)[1]
+    assert sum(area(h) for h in _holes(middle[1])) != pytest.approx(
+        sum(area(h) for h in _holes(first[1])))
+
+
+def test_animation_is_smooth_between_frames():
+    """Stetig: Bei vierfacher Bildrate werden die Sprünge der Lochfläche etwa viermal
+    kleiner (ein plötzlich auftauchendes Loch bliebe gleich groß)."""
+    def mean_jump(fps):
+        anim = v.Animator(anim_doc(fps=fps))
+        n = fps // 2
+        totals = [sum(area(h) for h in _holes(anim.outlines(f)[1][1])) for f in range(1, n + 1)]
+        return np.mean(np.abs(np.diff(totals))) / np.mean(totals)
+
+    assert mean_jump(48) < 0.4 * mean_jump(12)
+
+
+def test_still_animation_without_motion_is_constant():
+    doc = anim_doc(drift_mm=0.0, density_move=0.0, breathe=0.0)
+    doc.density.mode = "radial"
+    anim = v.Animator(doc)
+    a, b = anim.outlines(1)[1], anim.outlines(5)[1]
+    assert [len(o.cells) for o in a] == [len(o.cells) for o in b]
+
+
+def test_animation_handles_split_and_own_layers():
+    doc = anim_doc()
+    doc.layers[2].cells = "split"
+    doc.layers[3].cells, doc.layers[3].shift_mm = "own", [10.0, 0.0]
+    geo = v.Animator(doc).geometry(2)
+    assert all(len(layer.outline.cells) > 0 for layer in geo.layers)
+    assert len(geo.layers[2].outline.cells) > len(geo.layers[1].outline.cells)
+
+
+def test_cli_frames(tmp_path, capsys):
+    path = v.save_document(anim_doc(), tmp_path / "a.json")
+    assert main(["frames", str(path), "--every", "6"]) == 0
+    files = sorted((tmp_path / "a_bilder").glob("bild_*.svg"))
+    assert [f.name for f in files] == ["bild_0001.svg", "bild_0007.svg"]
+    assert "2 Bilder" in capsys.readouterr().out
